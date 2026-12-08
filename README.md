@@ -19,13 +19,27 @@
 </p>
 
 <p>
+  <a href="#listen">Listen</a> ·
   <a href="#try-it">Try it</a> ·
   <a href="#how-it-works-in-30-seconds">How it works</a> ·
   <a href="#for-agents">For Agents</a> ·
   <a href="AGENTS.md">AGENTS.md</a>
 </p>
 
-<br />
+</div>
+
+### Listen
+
+**First Light** — physics guitar solo ([songs/first_light.js](songs/first_light.js))
+
+https://github.com/user-attachments/assets/296fb04e-5158-41eb-a708-96bfba36be7f
+
+**Paper Lanterns** — physics guitar + sampled double bass, violins & harp + room & echo
+([examples/paper_lanterns.js](examples/paper_lanterns.js))
+
+https://github.com/user-attachments/assets/aedd3b7c-5764-4676-b29c-89e6fe73f551
+
+<div align="center">
 
 ![How FZ-Studio works](docs/how-it-works.svg)
 
@@ -66,6 +80,10 @@ improve.
 
 **2. Do you accept issues and Pull Requests?**
 Yes, but I only have time for this during weekends, so expect slow updates. Feel free to fork it.
+
+**3. SLOP ALERT**
+`"3d-lab"` and `"music debugger"` are 100% slop. I just made them for myself, and kept them here in
+case anyone else wants them.
 
 ---
 
