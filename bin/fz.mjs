@@ -27,6 +27,10 @@ const HELP = `fz: let your agent make music
       The song debugger: a local web page with every track of a song on its own lane, the notes each
       was given, mute / solo / volume per track. With a song: renders it (saved tracks are reused)
       and opens that song. Without: lists the songs already prepared. Ctrl+C stops it.
+  fz lab [--port <n>]
+      The guitar lab: a local 3D page where the physics guitar is played live, by mouse or touch, or
+      by any guitar track from songs/. You see the strings, the top and the hands move, and can move the
+      microphones. Needs "npm install" once (three.js, for the drawing). Ctrl+C stops it.
   fz validate
       Check the physics guitar against published measurements (takes about two minutes).
   fz samples
@@ -136,6 +140,12 @@ async function main() {
     }
     const { url } = await serveDebugger(outDir, { port: args.port });
     console.log(`\nsong debugger: ${url}${page}   (Ctrl+C to stop)`);
+    return null; // keep running
+  }
+  if (command === 'lab') {
+    const { serveLab } = await import('../instruments/physics/guitar/lab/serve.js');
+    const { url } = await serveLab({ port: args.port });
+    console.log(`guitar lab: ${url}   (Ctrl+C to stop)`);
     return null; // keep running
   }
   if (command === 'compare') {

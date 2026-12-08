@@ -240,6 +240,14 @@ http://127.0.0.1:5395 with each track on its own lane and the notes it was given
 person you work with: they can solo a track, find the moment that sounds wrong, and tell you the
 time and the track. Ask for reports in that form ("at 0:21 the cellos are too loud").
 
+## The guitar lab
+
+`fz lab` serves a 3D page on http://127.0.0.1:5397 where the physics guitar runs live in the browser
+(after `npm install`, for three.js). The person you work with can play it by mouse or touch, move the
+microphones, and play any guitar track from `songs/` while watching the hands. It runs the same guitar
+code as a render, through the same hands. It is for looking and trying; songs are still rendered with
+`fz render`.
+
 ## Rules of this repository
 
 These come from the owner. They are not style preferences.

@@ -3,8 +3,8 @@
 Let your agent make music. A song is written as code (or loaded from MIDI / MusicXML), and FZ-Studio
 renders it to audio from the command line: one saved track per instrument, plus the mix.
 
-There is no editor and no window. The one visual tool is the song debugger, a local web page for
-listening to a rendered song track by track.
+There is no editor. Two local web pages come with it: the song debugger, for listening to a rendered
+song track by track, and the guitar lab, a 3D view where the physics guitar is played live.
 
 ## What is in it
 
@@ -31,7 +31,7 @@ Not in it: no voice or speech generation, and no AI music generation.
 
 ## From clone to a first rendered song
 
-Needs [Node.js](https://nodejs.org) 20 or newer. Nothing else: there are no runtime dependencies to install.
+Needs [Node.js](https://nodejs.org) 20 or newer. Nothing else: rendering has no dependencies to install.
 
 ```sh
 git clone <this repository> fz-studio
@@ -157,6 +157,7 @@ fz sounds                         list the synth sounds
 fz compare <a.wav> <ref.wav>      measure a render next to a reference (tone balance, range, stereo)
 fz continue <in.mid> ...          grow a loop longer from its own melody (a seeded rule, not AI)
 fz validate                       check the physics guitar against published measurements
+fz lab                            the guitar lab: play the physics guitar live in a 3D view
 ```
 
 `fz render` exits with an error when a hands rule is broken (a hand jumped, moved faster than a
@@ -190,7 +191,10 @@ out/                      rendered audio (ignored by git)
 - The hands are part of the model. Every hand, arm and finger move is travelled at human speed;
   nothing teleports. A song that asks for something a player cannot do is reported, not played anyway.
 - It computes faster than it plays (about 0.37 s per second of sound on the laptop it was developed
-  on). This repository has no live front end: rendering is offline.
+  on), so it can be played live: `fz lab` opens a 3D view of the guitar in its room, where you pluck,
+  strum, fret and tap with the mouse or on a phone, move the microphones, or let any guitar track from
+  `songs/` play while you watch the strings, the top and the hands move. The lab needs `npm install`
+  once (it draws with three.js).
 - No listening test against recordings of real guitars has been done.
 
 ## The sampled sounds
@@ -211,7 +215,7 @@ licence, and how to add one.
 ## Development
 
 ```sh
-npm install        # only installs prettier, for formatting
+npm install        # prettier, for formatting, and three.js, for the guitar lab's drawing
 npm run format
 ```
 

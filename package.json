@@ -5,12 +5,17 @@
   "type": "module",
   "license": "SEE LICENSE IN LICENSE",
   "private": true,
-  "bin": { "fz": "bin/fz.mjs" },
-  "engines": { "node": ">=20" },
+  "bin": {
+    "fz": "bin/fz.mjs"
+  },
+  "engines": {
+    "node": ">=20"
+  },
   "scripts": {
     "format": "prettier --write ."
   },
   "devDependencies": {
-    "prettier": "^3.3.0"
+    "prettier": "^3.3.0",
+    "three": "^0.170.0"
   }
 }

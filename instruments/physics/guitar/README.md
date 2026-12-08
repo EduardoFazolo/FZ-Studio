@@ -115,6 +115,7 @@ kernel/kernel.wasm  the built kernel (committed)
 data/body.json      the soundboard and air modes (committed)
 tools/body_modes.py computes data/body.json (Python with numpy and scipy)
 tools/validate.mjs  the 21 checks
+lab/                the guitar lab: a 3D page where the guitar is played live (fz lab)
 ```
 
 `tools/body_modes.py` gives the same mode frequencies and losses on every run, but the sign of a mode
