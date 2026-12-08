@@ -197,4 +197,17 @@ numpy and scipy) and is committed too.
 
 ## Licence
 
-Not chosen yet. Until a LICENSE file is added, no licence is granted.
+[Apache 2.0 with the Commons Clause](LICENSE). In plain words:
+
+- Copy it, change it, share it, build your own things and free apps with it.
+- The music you render is yours. Publish it, sell it, no conditions from this project.
+- You may not sell this code, or a paid product or service whose value comes mainly from it,
+  without a separate agreement with the author.
+
+That last condition makes FZ-Studio source-available, not open source in the strict sense.
+
+**Why Apache 2.0 / why source-available and not open?** Because the music industry is filled with
+the most greedy people in the world and if they want to make money out of my code, they will have
+to give back to me and to the world in some way.
+
+The sampled recordings are not part of this repository and keep their own terms (CC0, see above).

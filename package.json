@@ -3,6 +3,7 @@
   "version": "0.1.0",
   "description": "Let your agent make music: physics instruments, sampled instruments and effects, rendered headless to one saved track per instrument plus a mix.",
   "type": "module",
+  "license": "SEE LICENSE IN LICENSE",
   "private": true,
   "bin": { "fz": "bin/fz.mjs" },
   "engines": { "node": ">=20" },
