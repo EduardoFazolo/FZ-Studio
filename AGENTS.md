@@ -242,7 +242,7 @@ time and the track. Ask for reports in that form ("at 0:21 the cellos are too lo
 
 ## The guitar lab
 
-`fz lab` serves a 3D page on http://127.0.0.1:5397 where the physics guitar runs live in the browser
+`fz lab` serves a 3D page on http://127.0.0.1:5398 where the physics guitar runs live in the browser
 (after `npm install`, for three.js). The person you work with can play it by mouse or touch, move the
 microphones, and play any guitar track from `songs/` while watching the hands. It runs the same guitar
 code as a render, through the same hands. It is for looking and trying; songs are still rendered with

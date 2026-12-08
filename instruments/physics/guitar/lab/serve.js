@@ -83,7 +83,7 @@ async function readSheet(name, bytes) {
 }
 
 /** Start the server. Resolves to { server, url } once it is listening. */
-export async function serveLab({ port = 5397 } = {}) {
+export async function serveLab({ port = 5398 } = {}) {
   const three = path.join(ROOT, 'node_modules', 'three');
   if (!fs.existsSync(three)) {
     throw new Error('the guitar lab draws with three.js, which is not installed: run "npm install" first');
