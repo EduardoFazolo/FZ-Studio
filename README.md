@@ -33,6 +33,15 @@ node bin/fz.mjs debug romanza             # listen track-by-track at http://127.
 > Want to play the guitar live in 3D? Run `npm install` once (for `three.js`), then
 > `node bin/fz.mjs lab` and open http://127.0.0.1:5398.
 
+### Author's notes
+
+**1. Is this Slop?**
+Currently, yes. This is a "better" version of my extremely slop agentic music studio. I'll try to
+improve.
+
+**2. Do you accept issues and Pull Requests?**
+Yes, but I only have time for this during weekends, so expect slow updates. Feel free to fork it.
+
 ---
 
 ## For Agents
@@ -292,8 +301,9 @@ numpy and scipy) and is committed too.
 
 - Copy it, change it, share it, build your own things and free apps with it.
 - The music you render is yours. Publish it, sell it, no conditions from this project.
-- You may not sell this code, or a paid product or service whose value comes mainly from it, without
-  a separate agreement with the author.
+- You may not sell this code, or a paid app/service built mainly on it (such as a paid DAW, plugin,
+  or hosted renderer), without a separate agreement with the author — this restriction applies only
+  to the software, never to music you render with it.
 
 That last condition makes FZ-Studio source-available, not open source in the strict sense.
 
