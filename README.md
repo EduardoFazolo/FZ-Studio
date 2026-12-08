@@ -1,10 +1,35 @@
-# FZ-Studio
+<div align="center">
 
-**Let your AI coding agent make music.** You describe a piece, your agent writes a small JavaScript
-song file (or loads MIDI / MusicXML), and FZ-Studio renders it to audio from the command line — one
-saved track per instrument, plus the mix.
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/logo-dark.svg" />
+  <source media="(prefers-color-scheme: light)" srcset="docs/logo-light.svg" />
+  <img alt="FZ-Studio" src="docs/logo-dark.svg" width="320" />
+</picture>
+
+<p>
+  <strong>Let your AI coding agent make music.</strong><br />
+  Write songs as small JavaScript files (or load MIDI / MusicXML), render real audio from the CLI<br />
+  with a physics guitar, sampled recordings, and synth formulas — one saved track per instrument, plus the mix.
+</p>
+
+<p>
+  <img src="https://img.shields.io/badge/node-%3E%3D20-3fb950?style=flat-square" alt="Node >= 20" />
+  <img src="https://img.shields.io/badge/render%20deps-0-58a6ff?style=flat-square" alt="Zero render dependencies" />
+  <a href="LICENSE"><img src="https://img.shields.io/badge/licence-Apache%202.0%20%2B%20Commons%20Clause-f0883e?style=flat-square" alt="Apache 2.0 + Commons Clause" /></a>
+</p>
+
+<p>
+  <a href="#try-it">Try it</a> ·
+  <a href="#how-it-works-in-30-seconds">How it works</a> ·
+  <a href="#for-agents">For Agents</a> ·
+  <a href="AGENTS.md">AGENTS.md</a>
+</p>
+
+<br />
 
 ![How FZ-Studio works](docs/how-it-works.svg)
+
+</div>
 
 ### How it works in 30 seconds
 
