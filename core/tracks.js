@@ -13,6 +13,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { writeWavFloat, writeWav16, readWav } from './wav.js';
+import { circular } from './timing.js';
 
 const db = (x) => 20 * Math.log10(Math.abs(x) + 1e-30);
 const round1 = (x) => +x.toFixed(1);
@@ -68,11 +69,17 @@ export class Song {
    *   faders:  { track: dB }       0 when not given; null leaves a track out of the mix (it stays on disk)
    *   effects: { track: [effect] } applied to a copy of that track, in order, before its fader
    *   master:  [effect]            applied to the sum
+   *   loop:    true when the song is a loop
    * An effect is { name, params, apply([L, R], rate) -> [L, R] } (see effects/).
    * The mix is as long as its longest track. A track effect has to keep the length; a master effect may
    * change it (a slowed-down tape is longer).
    */
-  mix({ faders = {}, effects = {}, master = [] } = {}, meta = {}) {
+  mix({ faders = {}, effects = {}, master = [], loop = false } = {}, meta = {}) {
+    // in a loop every effect runs round the loop, so its tail at the end carries into the start
+    if (loop) {
+      effects = Object.fromEntries(Object.entries(effects).map(([k, list]) => [k, list.map(circular)]));
+      master = master.map(circular);
+    }
     const n = Math.max(0, ...Object.values(this.tracks).map(([l]) => l.length));
     let L = new Float32Array(n);
     let R = new Float32Array(n);

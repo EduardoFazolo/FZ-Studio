@@ -77,6 +77,7 @@ export function setWidth([L, R], width) {
  * (The analog prototype through the bilinear transform with pre-warping: the same filter scipy.signal.butter gives.)
  */
 export function butter(order, cutoff, type, rate) {
+  if (type === 'band') return butterBand(order, cutoff[0], cutoff[1], rate);
   const K = Math.tan((Math.PI * cutoff) / rate);
   const high = type === 'high';
   const sections = [];
@@ -94,6 +95,50 @@ export function butter(order, cutoff, type, rate) {
     if (high) sections.push([1 / (1 + K), -1 / (1 + K), 0, a1, 0]);
     else sections.push([K / (1 + K), K / (1 + K), 0, a1, 0]);
   }
+  return sections;
+}
+
+/**
+ * Butterworth band-pass between `from` and `to` Hz: `order` sections (twice the order of a low-pass, as in
+ * scipy.signal.butter(order, [from, to], 'band')). Level 1 at the centre of the band.
+ */
+function butterBand(order, from, to, rate) {
+  const w1 = 2 * rate * Math.tan((Math.PI * from) / rate);
+  const w2 = 2 * rate * Math.tan((Math.PI * to) / rate);
+  const width = w2 - w1;
+  const centre2 = w1 * w2;
+  // each pole of the low-pass prototype becomes two poles of the band-pass: s = h +- sqrt(h^2 - centre^2), h = p * width / 2
+  const poles = [];
+  for (let k = 0; k < order; k++) {
+    const angle = (Math.PI * (2 * k + order + 1)) / (2 * order);
+    const hr = (Math.cos(angle) * width) / 2;
+    const hi = (Math.sin(angle) * width) / 2;
+    const dr = hr * hr - hi * hi - centre2; // h^2 - centre^2
+    const di = 2 * hr * hi;
+    const m = Math.hypot(dr, di);
+    const sr = Math.sqrt((m + dr) / 2);
+    const si = Math.sign(di || 1) * Math.sqrt(Math.max(0, (m - dr) / 2));
+    poles.push([hr + sr, hi + si], [hr - sr, hi - si]);
+  }
+  // move every pole to the z plane, z = (2 rate + s) / (2 rate - s), and pair them into sections:
+  // a complex pole with its mirror image, real poles two by two
+  const sections = [];
+  const real = [];
+  for (const [pr, pi] of poles) {
+    const br = 2 * rate - pr;
+    const den = br * br + pi * pi;
+    const zr = ((2 * rate + pr) * br - pi * pi) / den;
+    const zi = (4 * rate * pi) / den;
+    if (Math.abs(zi) < 1e-12) real.push(zr);
+    else if (zi > 0) sections.push([1, 0, -1, -2 * zr, zr * zr + zi * zi]); // zeros at 0 Hz and at half the rate
+  }
+  for (let k = 0; k + 1 < real.length; k += 2) {
+    sections.push([1, 0, -1, -(real[k] + real[k + 1]), real[k] * real[k + 1]]);
+  }
+  // level 1 at the centre of the band
+  const centre = (rate / Math.PI) * Math.atan(Math.sqrt(centre2) / (2 * rate));
+  const gain = 1 / Math.sqrt(powerResponse(sections, centre, rate));
+  sections[0] = [gain, 0, -gain, sections[0][3], sections[0][4]];
   return sections;
 }
 

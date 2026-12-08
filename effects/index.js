@@ -10,3 +10,7 @@ export { tv } from './tv.js';
 export { haze } from './haze.js';
 export { room } from './room.js';
 export { glue } from './glue.js';
+export { chip } from './chip.js';
+export { hall } from './hall.js';
+export { wow } from './wow.js';
+export { hiss } from './hiss.js';

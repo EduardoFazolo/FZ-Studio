@@ -41,7 +41,8 @@ function parse(argv) {
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
     if (a === '--force' || a === '--verbose' || a === '--pick') args[a.slice(2)] = true;
-    else if (['--track', '--from', '--to', '--shift', '--strings'].includes(a)) args[a.slice(2)] = argv[++i];
+    else if (['--track', '--from', '--to', '--shift', '--strings', '--synth', '--loop'].includes(a))
+      args[a.slice(2)] = argv[++i];
     else if (a === '--out') args.out = argv[++i];
     else if (a === '--port') args.port = +argv[++i];
     else if (a === '--fader') args.fader.push(argv[++i]);
@@ -142,6 +143,18 @@ async function main() {
       '\nheld: lasts as long as the note. rings: struck, plucked or short, it rings out as recorded.',
     );
     console.log('Get them with: fz samples fetch [<sound> ...]');
+    return 0;
+  }
+  if (command === 'sounds') {
+    const { listSynthSounds } = await import('../instruments/synth/sounds.js');
+    console.log('Sounds of the synth instrument: computed from formulas. Not physics, and no recordings.\n');
+    let family = '';
+    for (const s of await listSynthSounds()) {
+      if (s.family !== family) console.log(`${s.family}: ${s.familyAbout}`);
+      family = s.family;
+      console.log(`  ${s.name.padEnd(20)} ${s.about}`);
+    }
+    console.log('\nRecorded sounds are listed by: fz samples');
     return 0;
   }
   console.log(HELP);

@@ -71,7 +71,9 @@ export function printReport(song, result, { verbose = false } = {}) {
       const live = report.compute_per_second < 1 ? 'faster than real time' : 'SLOWER than real time';
       console.log(`  cost: ${report.compute_per_second} s of computing per second of sound (${live})`);
     }
-    if (report.sound) {
+    if (report.sound && report.recordings_used === undefined) {
+      console.log(`  ${report.notes} notes on "${report.sound}" (computed from formulas, no recordings)`);
+    } else if (report.sound) {
       console.log(
         `  ${report.notes} notes from ${report.recordings_used} of the ${report.recordings_in_sound} recordings of ` +
           `"${report.sound}" (recorded ${report.recorded_range}); furthest re-pitch ${report.furthest_repitch_semitones} semitones`,

@@ -12,7 +12,7 @@
 import fs from 'node:fs';
 import crypto from 'node:crypto';
 import { midi as toMidi, noteName } from '../../core/pitch.js';
-import { beatTime } from '../../core/timing.js';
+import { clock } from '../../core/timing.js';
 import { fromDb } from '../../core/dsp.js';
 import { SOUNDS } from './sounds.js';
 import { recordingsOf, loadRecording } from './bank.js';
@@ -56,7 +56,7 @@ export function prepare(track, { rate = 48000 } = {}) {
     );
   }
   const { release = 0.9, attack = 0, width = 0.3, gain = 0, pan = 0, tail = 1 } = track;
-  const beat = 60 / track.bpm;
+  const time = track.time || clock({ bpm: track.bpm }).time;
   const notes = track
     .notes()
     .map((note) => {
@@ -65,7 +65,8 @@ export function prepare(track, { rate = 48000 } = {}) {
         throw new Error(`sound "${track.sound}": a note at beat ${note.b} has no pitch (m)`);
       const pitch = own ? recordings[0].midi : toMidi(note.m);
       const from = nearest(recordings, pitch);
-      return { t: beatTime(note.b, track.bpm), held: (note.d ?? 1) * beat, pitch, v: note.v ?? 1, from };
+      const t = time(note.b);
+      return { t, held: time(note.b + (note.d ?? 1)) - t, pitch, v: note.v ?? 1, from };
     })
     .sort((a, b) => a.t - b.t);
   if (!notes.length) throw new Error(`track with sound "${track.sound}" has no notes`);

@@ -8,7 +8,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { writeWav16 } from '../core/wav.js';
 import { noteName } from '../core/pitch.js';
-import { beatTime } from '../core/timing.js';
+import { clock } from '../core/timing.js';
 
 const STEP = 0.25; // seconds between loudness readings
 
@@ -77,7 +77,7 @@ export function writeDebug(song, result) {
       ? `The mix also has master effects (${master.join(', ')}). The parts here are heard before them.`
       : '',
     sections: (song.sections || []).map((s) => ({
-      t: +(s.t ?? beatTime(s.beat, song.meta.bpm)).toFixed(3),
+      t: +(s.t ?? clock(song.meta).time(s.beat)).toFixed(3),
       name: s.name,
     })),
     parts,
