@@ -158,6 +158,8 @@ instruments/sampled/      the instrument that plays recordings, and its download
 effects/                  echo, room, breathe, haze, tv, glue
 debugger/                 the song debugger: data export, page, local server
 songs/                    example songs
+examples/                 one more song, using four instruments
+skills/                   written methods for agents (finding and adding sample libraries)
 samples/                  downloaded recordings (ignored by git)
 out/                      rendered audio (ignored by git)
 ```
@@ -182,6 +184,10 @@ Studios, released under CC0 1.0 (public domain). They are downloaded from that p
 repository by `fz samples fetch`; none are included here and none should ever be committed.
 Each sound has one recorded loudness, a note every few semitones (the notes between are re-pitched
 from the nearest one), and no added vibrato or reverb.
+
+More sounds can come from other libraries with a licence that allows it.
+[skills/samples/SKILL.md](skills/samples/SKILL.md) is the method: where to look, how to check the
+licence, and how to add one.
 
 ## Development
 

@@ -162,6 +162,9 @@ cellos: { instrument: 'sampler', sound: 'cellos', notes: () => [{ b: 0, d: 4, m:
 - Its report says how many recordings were used and how far the furthest note was re-pitched. More
   than 3 semitones is flagged: write within the recorded range.
 
+Finding a new sample library, checking that its licence allows it, and adding it: follow
+[skills/samples/SKILL.md](skills/samples/SKILL.md).
+
 Limits to keep in mind: one recorded loudness per sound (`v` only turns the level up or down), no
 legato between notes, no round-robin variation.
 
