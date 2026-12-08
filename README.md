@@ -26,6 +26,10 @@
   <a href="AGENTS.md">AGENTS.md</a>
 </p>
 
+<br />
+
+![How FZ-Studio works](docs/how-it-works.svg)
+
 </div>
 
 ### Listen
@@ -38,12 +42,6 @@ https://github.com/user-attachments/assets/296fb04e-5158-41eb-a708-96bfba36be7f
 ([examples/paper_lanterns.js](examples/paper_lanterns.js))
 
 https://github.com/user-attachments/assets/aedd3b7c-5764-4676-b29c-89e6fe73f551
-
-<div align="center">
-
-![How FZ-Studio works](docs/how-it-works.svg)
-
-</div>
 
 ### How it works in 30 seconds
 
