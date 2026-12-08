@@ -84,7 +84,7 @@ export function hall({
   const at = (level, t) => (typeof level === 'number' ? level : curveAt(level, t));
   return {
     name: 'hall',
-    params: { wet, seconds, dry, before, rise, dark, slope, top, lows, turn },
+    params: { wet, seconds, dry, before, rise, dark, slope, top, lows, turn, seed },
     apply(input, rate, context) {
       const tail = convolveStereo(
         input,

@@ -35,7 +35,7 @@ function plateIR(seconds, rate, seed) {
 export function plate({ wet = 0.15, seconds = 2.2, seed = 3 } = {}) {
   return {
     name: 'plate',
-    params: { wet, seconds },
+    params: { wet, seconds, seed },
     // turns: how many times the piece is repeated in what is given (3 when it runs round a loop)
     apply(input, rate, { turns = 1 } = {}) {
       const ir = plateIR(seconds, rate, seed);

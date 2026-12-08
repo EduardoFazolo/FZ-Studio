@@ -64,6 +64,8 @@ All tracks share one clock: beat 0 is 0.5 s into the recording (the hands need a
 - `tempo: [{ beat: 32, bpm: 96 }, ...]`: tempo changes. Add `glide: true` to reach a tempo gradually.
 - `loop: 64`: the song is a loop of that many beats. Beat 0 is then the first sample, whatever rings past
   the end comes back in at the start, and every effect runs round the loop, so the file repeats with no seam.
+- `repeat: 2`: a looping song is written that many times in a row, so the seam can be heard (or
+  `fz render <song> --repeat 2`). The saved tracks stay one loop long.
 
 The physics guitar cannot play in a loop or over tempo changes yet.
 
@@ -202,6 +204,9 @@ box: { instrument: 'synth', sound: 'rpg.box', pan: -0.25, detune: -34, notes: ()
   `export const mix = chain(Object.keys(tracks), tracks)` uses it; or write your own mix.
 - `fz render file.mid --synth rpg --loop 90` plays a MIDI file straight onto one family: each track's
   name picks its sound and settings (`"box pan=-0.25 detune=-34"`).
+- Its report gives the track's level and flags a silent track, notes below 30 Hz or above 10 kHz, and
+  notes cut off while still sounding. The mix flags a track more than 12 dB louder than the middle one:
+  the families' own levels differ a lot, so set faders.
 - These sounds are not physics. Do not describe a synth sound as a model of an instrument. Some sounds
   shape a tone with vowel-like filters (`band.voice`, `console.eh`): that is a synthesizer tone, not
   speech, and nothing here generates a voice.

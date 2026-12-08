@@ -94,6 +94,18 @@ export function printReport(song, result, { verbose = false } = {}) {
   console.log(`\nmix: ${result.file} (${result.seconds.toFixed(1)} s)`);
   for (const [name, level] of Object.entries(result.levels))
     console.log(`  ${name.padEnd(14)} ${level} dBFS rms`);
+  // one track far above the others drowns them: say so (the instruments' own levels differ a lot)
+  const sorted = Object.values(result.levels).sort((a, b) => a - b);
+  if (sorted.length >= 3) {
+    const middle = sorted[Math.floor(sorted.length / 2)];
+    for (const [name, level] of Object.entries(result.levels)) {
+      if (level - middle > 12) {
+        console.log(
+          `  CHECK: ${name} is ${(level - middle).toFixed(0)} dB louder than the middle track: lower its fader`,
+        );
+      }
+    }
+  }
   console.log(
     `tracks computed: ${result.computed.join(', ') || 'none'}; taken from disk: ${result.reused.join(', ') || 'none'}`,
   );

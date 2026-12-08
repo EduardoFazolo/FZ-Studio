@@ -16,7 +16,7 @@ import { smallRoomIR, convolveStereo } from './reverb.js';
 export function room({ depth = 0.3, seconds = 0.6, seed = 3, centre = false } = {}) {
   return {
     name: 'room',
-    params: { depth, seconds, centre },
+    params: { depth, seconds, centre, seed },
     apply(stereo, rate) {
       const input = centre ? setWidth(stereo, 0) : stereo;
       const distance = fromDb(-4 * depth);

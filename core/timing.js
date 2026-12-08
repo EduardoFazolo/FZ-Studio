@@ -156,9 +156,11 @@ export function fold([L, R], n) {
 
 /**
  * An effect made to run round a loop: it is given three turns of the loop and the middle one is kept, so
- * what it does at the end carries into the start.
+ * what it does at the end carries into the start. An effect marked `ownLoop: true` already does that by
+ * itself and is given the loop as it is.
  */
 export function circular(fx) {
+  if (fx.ownLoop) return fx; // it runs round a loop by itself
   return {
     ...fx,
     apply([L, R], rate) {

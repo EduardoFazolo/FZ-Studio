@@ -9,9 +9,10 @@ const ROOT = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 
 const HELP = `fz: let your agent make music
 
-  fz render <song.js> [--force] [--out <dir>] [--verbose]
+  fz render <song.js> [--force] [--out <dir>] [--verbose] [--repeat <n>]
       Render a song: one saved track per instrument, then the mix. Tracks whose inputs did not
       change are taken from disk. Prints each instrument's own report (hands audit, pitch).
+      --repeat: a song that loops is written n times in a row, to hear its end run into its start.
   fz render <file.mid | file.musicxml> [--track <n | name>] [--from <s | bN>] [--to <s | bN>]
             [--shift <semitones>] [--strings steel] [--pick]
       Play one track of a MIDI or MusicXML file on the physics guitar. A guitar tab's own strings and
@@ -21,7 +22,7 @@ const HELP = `fz: let your agent make music
       and settings: "box pan=-0.25". --loop: the file is a loop this many seconds long.
   fz score <file.mid | file.musicxml>
       List the tracks of a score file.
-  fz mix <song.js> [--fader <track>=<dB> ...] [--out <dir>]
+  fz mix <song.js> [--fader <track>=<dB> ...] [--repeat <n>] [--out <dir>]
       Redo only the mix from the saved tracks (new faders or effects). Never recomputes an instrument.
   fz debug [<song.js>] [--out <dir>] [--port <n>]
       The song debugger: a local web page with every track of a song on its own lane, the notes each
@@ -75,6 +76,7 @@ function parse(argv) {
         '--melody',
         '--echo',
         '--seed',
+        '--repeat',
       ].includes(a)
     )
       args[a.slice(2)] = argv[++i];
@@ -108,7 +110,12 @@ async function main() {
   if (command === 'render') {
     const song = await loadSong(songPath(args._[0]), args);
     if (song.imported) console.log(song.imported);
-    const result = await renderSong(song, { outDir, force: args.force, log: (line) => console.log(line) });
+    const result = await renderSong(song, {
+      outDir,
+      force: args.force,
+      repeat: args.repeat && +args.repeat,
+      log: (line) => console.log(line),
+    });
     printReport(song, result, { verbose: args.verbose });
     return result.ok ? 0 : 1;
   }
@@ -120,7 +127,7 @@ async function main() {
       if (!(name in song.tracks)) throw new Error(`no track "${name}" in ${song.slug}`);
       faders[name] = value === 'off' ? null : +value;
     }
-    const result = await mixSong(song, { outDir, faders });
+    const result = await mixSong(song, { outDir, faders, repeat: args.repeat && +args.repeat });
     console.log(`mix only, no instrument recomputed -> ${result.file}`);
     for (const [name, level] of Object.entries(result.levels))
       console.log(`  ${name.padEnd(14)} ${level} dBFS rms`);
@@ -132,7 +139,12 @@ async function main() {
     let page = '';
     if (args._[0]) {
       const song = await loadSong(songPath(args._[0]), args);
-      const result = await renderSong(song, { outDir, force: args.force, log: (line) => console.log(line) });
+      const result = await renderSong(song, {
+        outDir,
+        force: args.force,
+        repeat: args.repeat && +args.repeat,
+        log: (line) => console.log(line),
+      });
       if (!printReport(song, result, { verbose: args.verbose }))
         console.log('\nThe hands rules failed (see above). The debugger opens anyway.');
       writeDebug(song, result);

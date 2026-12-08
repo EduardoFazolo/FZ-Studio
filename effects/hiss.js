@@ -7,7 +7,7 @@ import { gaussian, rms, fromDb } from '../core/dsp.js';
 export function hiss({ level = -34, seed = 7 } = {}) {
   return {
     name: 'hiss',
-    params: { level },
+    params: { level, seed },
     apply(stereo, rate) {
       const normal = gaussian(seed);
       const g = rms(...stereo) * fromDb(level);

@@ -66,7 +66,7 @@ export function haze({
 } = {}) {
   return {
     name: 'haze',
-    params: { slow, drive, hall, wet, width, lp, hiss, lift },
+    params: { slow, drive, hall, wet, width, lp, hiss, lift, seed },
     apply(input, rate) {
       let x = input.map((ch) => {
         const mean = ch.reduce((a, v) => a + v, 0) / ch.length;

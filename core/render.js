@@ -114,10 +114,11 @@ export async function loadSong(file, options = {}) {
 
 /**
  * Render `song` into `outDir`/<slug>/. Tracks already saved for the same inputs are taken from disk.
- *   force: recompute every track
+ *   force:  recompute every track
+ *   repeat: write a loop this many times in a row into the mix file (default: meta.repeat, or once)
  * Returns { dir, file, reports, computed, reused, levels }.
  */
-export async function renderSong(song, { outDir = 'out', force = false, log = () => {} } = {}) {
+export async function renderSong(song, { outDir = 'out', force = false, repeat, log = () => {} } = {}) {
   const dir = path.join(outDir, song.slug);
   const prepared = {};
   const time = clock(song.meta);
@@ -165,7 +166,7 @@ export async function renderSong(song, { outDir = 'out', force = false, log = ()
   }
 
   const mixed = session.mix(
-    { ...song.mix, loop: !!time.loop },
+    { ...song.mix, loop: !!time.loop, repeat: repeat ?? song.meta.repeat ?? 1 },
     { title: song.meta.title, bpm: song.meta.bpm, ...(time.loop ? { loop_s: +time.loop.toFixed(3) } : {}) },
   );
   return {
@@ -183,7 +184,7 @@ export async function renderSong(song, { outDir = 'out', force = false, log = ()
 }
 
 /** Redo only the mix from the saved tracks. Fails if a track was never rendered. */
-export async function mixSong(song, { outDir = 'out', faders } = {}) {
+export async function mixSong(song, { outDir = 'out', faders, repeat } = {}) {
   const dir = path.join(outDir, song.slug);
   const metaFile = path.join(dir, 'meta.json');
   if (!fs.existsSync(metaFile))
@@ -199,6 +200,7 @@ export async function mixSong(song, { outDir = 'out', faders } = {}) {
     ...song.mix,
     faders: { ...(song.mix.faders || {}), ...(faders || {}) },
     loop: !!song.meta.loop,
+    repeat: repeat ?? song.meta.repeat ?? 1,
   };
   const mixed = session.mix(mix, { title: song.meta.title, bpm: song.meta.bpm });
   return { dir, file: mixed.file, seconds: mixed.seconds, levels: mixed.levels, session, mixed };

@@ -70,11 +70,12 @@ export class Song {
    *   effects: { track: [effect] } applied to a copy of that track, in order, before its fader
    *   master:  [effect]            applied to the sum
    *   loop:    true when the song is a loop
+   *   repeat:  how many times a loop is written into the mix file, end to start (1)
    * An effect is { name, params, apply([L, R], rate) -> [L, R] } (see effects/).
    * The mix is as long as its longest track. A track effect has to keep the length; a master effect may
    * change it (a slowed-down tape is longer).
    */
-  mix({ faders = {}, effects = {}, master = [], loop = false } = {}, meta = {}) {
+  mix({ faders = {}, effects = {}, master = [], loop = false, repeat = 1 } = {}, meta = {}) {
     // in a loop every effect runs round the loop, so its tail at the end carries into the start
     if (loop) {
       effects = Object.fromEntries(Object.entries(effects).map(([k, list]) => [k, list.map(circular)]));
@@ -133,7 +134,15 @@ export class Song {
     for (const k of Object.keys(levels)) levels[k] = round1(levels[k] + db(masterGain));
 
     const file = path.join(this.dir, `${this.slug}.wav`);
-    writeWav16(file, [L, R], this.rate);
+    // a loop can be written several times in a row, to hear how its end runs into its start
+    const times = Math.max(1, Math.round(repeat));
+    if (times > 1 && !loop) throw new Error('only a song that loops (meta.loop) can be repeated');
+    const tile = (x) => {
+      const y = new Float32Array(x.length * times);
+      for (let k = 0; k < times; k++) y.set(x, k * x.length);
+      return y;
+    };
+    writeWav16(file, times > 1 ? [tile(L), tile(R)] : [L, R], this.rate);
     fs.writeFileSync(
       path.join(this.dir, 'levels.json'),
       JSON.stringify({ unit: 'dBFS rms in the mix', levels }, null, 1),
@@ -144,7 +153,8 @@ export class Song {
       JSON.stringify(
         {
           name: this.slug,
-          length_s: +seconds.toFixed(2),
+          length_s: +(seconds * times).toFixed(2),
+          ...(times > 1 ? { loop_written_times: times } : {}),
           rate: this.rate,
           ...meta,
           faders_db: faders,
@@ -161,6 +171,6 @@ export class Song {
         1,
       ),
     );
-    return { file, seconds, levels, masterDb: db(masterGain), mix: [L, R], inMix };
+    return { file, seconds: seconds * times, levels, masterDb: db(masterGain), mix: [L, R], inMix };
   }
 }

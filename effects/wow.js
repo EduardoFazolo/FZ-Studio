@@ -2,6 +2,8 @@
 //
 // The whole sound is read a little faster, then a little slower: two slow wobbles on top of each other,
 // 2 and 5 turns over the whole piece, and if asked a third, faster one (11 turns). The length stays the same.
+// Each wobble makes a whole number of turns, so the drift at the end of a loop meets the drift at its start:
+// the effect is given a loop as it is (ownLoop), not three turns of it.
 import { readAt } from '../core/dsp.js';
 
 /**
@@ -12,13 +14,13 @@ export function wow({ cents = 8, fast = 0 } = {}) {
   return {
     name: 'wow',
     params: fast ? { cents, fast } : { cents },
-    // turns: how many times the piece is repeated in what is given (3 when it runs round a loop)
-    apply(stereo, rate, { turns = 1 } = {}) {
+    ownLoop: true,
+    apply(stereo) {
       const n = stereo[0].length;
       const positions = new Float64Array(n);
       let position = 0;
       for (let i = 0; i < n; i++) {
-        const turn = (2 * Math.PI * turns * i) / n;
+        const turn = (2 * Math.PI * i) / n;
         const drift =
           (Math.sin(2 * turn) + 0.6 * Math.sin(5 * turn + 1.3) + fast * Math.sin(11 * turn + 0.4)) /
           (1.6 + fast);

@@ -29,10 +29,20 @@ import fs from 'node:fs';
 import crypto from 'node:crypto';
 import { midi as toMidi, frequency } from '../../core/pitch.js';
 import { clock } from '../../core/timing.js';
-import { fromDb, rng, gaussian } from '../../core/dsp.js';
+import { fromDb, db, rms, peak, rng, gaussian } from '../../core/dsp.js';
 import { findSound } from './sounds.js';
 
 export const kind = 'synth';
+
+/** True when a note's signal is still within 20 dB of its loudest in its last 5 ms: it was chopped off. */
+function stillSounding(x, rate) {
+  let top = 0;
+  for (let i = 0; i < x.length; i++) top = Math.max(top, Math.abs(x[i]));
+  let end = 0;
+  for (let i = Math.max(0, x.length - Math.floor(0.005 * rate)); i < x.length; i++)
+    end = Math.max(end, Math.abs(x[i]));
+  return top > 0 && end > 0.1 * top;
+}
 
 const hashes = new Map();
 function codeOf(file) {
@@ -87,6 +97,7 @@ export async function prepare(track, { rate = 48000 } = {}) {
       pan,
     };
     let L, R;
+    let cut = 0; // notes whose sound stops while it is still clearly sounding
     if (sound.render) {
       [L, R] = sound.render(notes, ctx);
     } else {
@@ -96,6 +107,7 @@ export async function prepare(track, { rate = 48000 } = {}) {
         const length = Math.floor((note.held + ring(note)) * rate);
         const out = sound.note({ ...note, length }, ctx);
         const [l, r] = Array.isArray(out) ? out : [out, out];
+        if (stillSounding(l, rate)) cut++;
         const at = Math.round(note.t * rate);
         for (let i = 0; i < l.length && at + i < n; i++) {
           L[at + i] += l[i] * note.v;
@@ -116,8 +128,25 @@ export async function prepare(track, { rate = 48000 } = {}) {
       compute_seconds: +((performance.now() - started) / 1000).toFixed(2),
       sound: track.sound,
       notes: notes.length,
+      level_db: +db(rms(L, R)).toFixed(1),
+      peak: +peak(L, R).toPrecision(3),
       check: [],
     };
+    // A formula plays exactly the pitch it is given, so there is no pitch to measure. What can go wrong is
+    // a track nobody will hear, notes outside what an ear or a speaker gives back, and notes chopped off.
+    if (report.peak < 1e-5) report.check.push('the track is silent');
+    const low = notes.filter((x) => x.midi !== null && x.f < 30).length;
+    const high = notes.filter((x) => x.midi !== null && x.f > 10000).length;
+    if (low)
+      report.check.push(
+        `${low} of ${notes.length} notes are below 30 Hz (felt more than heard, lost on small speakers)`,
+      );
+    if (high) report.check.push(`${high} of ${notes.length} notes are above 10 kHz`);
+    if (cut) {
+      report.check.push(
+        `${cut} of ${notes.length} notes stop while still sounding (within 20 dB of their loudest): the sound's ring is too short for them`,
+      );
+    }
     return { stereo: [L, R], report };
   }
 

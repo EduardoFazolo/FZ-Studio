@@ -42,7 +42,7 @@ export function ambience({
 } = {}) {
   return {
     name: 'ambience',
-    params: { wet, seconds, fall, before, dark, slope },
+    params: { wet, seconds, fall, before, dark, slope, seed },
     apply(input, rate) {
       const tail = convolveStereo(input, response(seconds, rate, { before, dark, slope, fall, seed }));
       return input.map((x, c) => Float32Array.from(x, (v, i) => v + wet * tail[c][i]));
