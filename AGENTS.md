@@ -204,6 +204,8 @@ box: { instrument: 'synth', sound: 'rpg.box', pan: -0.25, detune: -34, notes: ()
   `export const mix = chain(Object.keys(tracks), tracks)` uses it; or write your own mix.
 - `fz render file.mid --synth rpg --loop 90` plays a MIDI file straight onto one family: each track's
   name picks its sound and settings (`"box pan=-0.25 detune=-34"`).
+- A note is computed until it has died away, however short it was written. Only sounds meant to stop
+  dead (risers, sounds played backwards) end with their note.
 - Its report gives the track's level and flags a silent track, notes below 30 Hz or above 10 kHz, and
   notes cut off while still sounding. The mix flags a track more than 12 dB louder than the middle one:
   the families' own levels differ a lot, so set faders.

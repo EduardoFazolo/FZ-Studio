@@ -126,7 +126,7 @@ function glidingSine(n, rate, hz) {
 
 // ---- reading a note's settings --------------------------------------------------------------------------
 
-const ALWAYS = ['t', 'held', 'midi', 'f', 'v', 'length', 'level', 'pan'];
+const ALWAYS = ['t', 'held', 'midi', 'f', 'v', 'length', 'rings', 'level', 'pan'];
 const checked = new WeakMap(); // the track options already checked, per sound
 
 /**
@@ -156,15 +156,16 @@ function settings(name, defaults, note, ctx) {
 }
 
 /** A sound: `make(note, settings, ctx)` returns the samples; this wraps it with the checks, level and pan. */
-function sound(name, { about, ring, pitched = true, fixed = false, takes = {}, make }) {
+function sound(name, { about, ring, pitched = true, fixed = false, cut = false, takes = {}, make }) {
   return {
     about,
     ring,
+    cut,
     note(note, ctx) {
       const set = settings(name, takes, note, ctx);
       if (pitched && !(note.f > 0)) throw new Error(`trance.${name}: a note needs a pitch (m)`);
       // a drum is as long as it rings, however long the note is written
-      const n = fixed ? Math.floor(ring * ctx.rate) : note.length;
+      const n = fixed ? Math.floor((note.rings ?? ring) * ctx.rate) : note.length;
       const y = make({ ...note, n, heldSeconds: Math.floor(note.held * ctx.rate) / ctx.rate }, set, ctx);
       for (let i = 0; i < y.length; i++) y[i] *= set.level;
       if (note.pan === undefined) return y;
@@ -286,8 +287,9 @@ export const sounds = {
     },
   }),
   bell: sound('bell', {
-    about: 'bell-like: four tones that are not in tune with each other. It is cut 0.3 s after the note ends',
-    ring: 0.3,
+    about: 'bell-like: four tones that are not in tune with each other, ringing on after the note ends',
+    // until the lowest tone is 40 dB down (4.6 times its decay)
+    ring: (n, options) => Math.max(0.3, 4.6 * (n.decay ?? options.decay ?? 1.6) - n.held),
     // decay: seconds the lowest tone takes to die away. cutoff: Hz of the filter
     takes: { decay: 1.6, cutoff: 4500 },
     make: (note, set, ctx) => bellTone(note, set, ctx),
@@ -295,6 +297,7 @@ export const sounds = {
   rbell: sound('rbell', {
     about: 'the bell sound played backwards: it swells up to the end of the note and stops',
     ring: 0.3,
+    cut: true,
     takes: { decay: 1.6, cutoff: 4500 },
     make(note, set, ctx) {
       const forward = bellTone(note, set, ctx);
@@ -427,6 +430,7 @@ export const sounds = {
       'a band of noise sweeping up from 300 Hz to 6 kHz over the note and getting louder, then cut dead. ' +
       'With a pitch (m) a tone rises an octave from it underneath',
     ring: 0.3,
+    cut: true,
     pitched: false,
     make({ n, held, midi }, set, { rate, normal }) {
       const x = noise(n, normal);

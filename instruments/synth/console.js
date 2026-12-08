@@ -62,7 +62,7 @@ export function tuned(pitch, just = null) {
 // ---- settings -------------------------------------------------------------------------------------------
 
 // what the instrument itself puts on every note
-const NOTE_FIELDS = ['t', 'held', 'midi', 'f', 'v', 'length'];
+const NOTE_FIELDS = ['t', 'held', 'midi', 'f', 'v', 'length', 'rings'];
 
 /**
  * The settings of one note: the sound's defaults, then the track's options, then the note's own fields.

@@ -22,6 +22,7 @@ import { chorus } from '../../effects/chorus.js';
 import { plate } from '../../effects/plate.js';
 import { polish } from '../../effects/polish.js';
 import { OVERTONES, SHIFT, HABITS } from './band/players.js';
+import { untilQuiet } from './tail.js';
 
 const TAU = 2 * Math.PI;
 
@@ -554,16 +555,17 @@ const EVERY = ['lp', 'slide', 'droop', 'scoop', 'rev'];
  *   own      the option names this sound takes besides the ones every sound takes
  *   colour   (track, ctx, opt) -> track: what is done to the whole track (an amplifier, a body)
  */
-function track(name, { about, ring, note, own = [], colour = null }) {
+function track(name, { about, ring, note, own = [], colour = null, cut = false }) {
   return {
     about,
     ring,
+    cut,
     render(notes, ctx) {
       checkOptions(name, ctx.options, [...own, ...EVERY]);
       const opt = (option, fallback = 0) => ctx.options[option] ?? fallback;
       const { rate } = ctx;
-      let sum = new Float64Array(Math.ceil(ctx.seconds * rate));
-      notes.forEach((n, index) => {
+      const memo = {};
+      const pieces = notes.map((n, index) => {
         const before = notes[index - 1];
         const slidInto =
           opt('slide') &&
@@ -572,8 +574,15 @@ function track(name, { about, ring, note, own = [], colour = null }) {
           Math.abs(n.t - (before.t + before.held)) < 0.03 &&
           Math.abs(n.midi - before.midi) > 0 &&
           Math.abs(n.midi - before.midi) <= 3;
-        const length = Math.floor((n.held + ring) * rate);
-        let y = note({ ...n, length }, ctx, opt);
+        // computed until it has died away (../tail.js)
+        let { out: y } = untilQuiet((length, rings, mine) => note({ ...n, length }, mine, opt), {
+          held: n.held,
+          ring,
+          rate,
+          cut,
+          ctx,
+          memo,
+        });
         let loudness = n.v;
         if (slidInto) {
           y = glide(y, before.midi - n.midi, opt('slide'), rate);
@@ -581,9 +590,13 @@ function track(name, { about, ring, note, own = [], colour = null }) {
         }
         if (opt('droop')) y = sag(y, opt('droop'), n.held, rate);
         if (opt('scoop')) y = glide(y, opt('scoop') / 100, 0.16, rate);
-        const at = Math.round(n.t * rate);
-        for (let i = 0; i < y.length && at + i < sum.length; i++) sum[at + i] += y[i] * loudness;
+        return { at: Math.round(n.t * rate), y, loudness };
       });
+      let sum = new Float64Array(
+        Math.max(Math.ceil(ctx.seconds * rate), ...pieces.map((p) => p.at + p.y.length)),
+      );
+      for (const { at, y, loudness } of pieces)
+        for (let i = 0; i < y.length; i++) sum[at + i] += y[i] * loudness;
       if (colour) sum = colour(sum, ctx, opt);
       if (opt('lp')) sum = sosfilt(butter(2, opt('lp'), 'low', rate), sum);
       return [Float32Array.from(sum), Float32Array.from(sum)];
@@ -783,15 +796,27 @@ function section(kind, about) {
       checkOptions(kind, ctx.options, SECTION_OPTIONS);
       const opt = (option, fallback = 0) => ctx.options[option] ?? fallback;
       const { rate } = ctx;
-      const n = Math.ceil(ctx.seconds * rate);
+      const memo = {};
+      const pieces = notes.map((note) => {
+        // computed until it has died away (../tail.js)
+        const { out: both } = untilQuiet(
+          (length, rings, mine) => bowed(kind, { ...note, length }, mine, opt),
+          {
+            held: note.held,
+            ring,
+            rate,
+            ctx,
+            memo,
+          },
+        );
+        // a section bowing softly is much quieter than one bowing hard
+        return { at: Math.round(note.t * rate), both, loudness: note.v ** 1.6 };
+      });
+      const n = Math.max(Math.ceil(ctx.seconds * rate), ...pieces.map((p) => p.at + p.both[0].length));
       const sides = [new Float64Array(n), new Float64Array(n)];
-      for (const note of notes) {
-        const length = Math.floor((note.held + ring) * rate);
-        const both = bowed(kind, { ...note, length }, ctx, opt);
-        const loudness = note.v ** 1.6; // a section bowing softly is much quieter than one bowing hard
-        const at = Math.round(note.t * rate);
+      for (const { at, both, loudness } of pieces) {
         both.forEach((y, c) => {
-          for (let i = 0; i < length && at + i < n; i++) sides[c][at + i] += y[i] * loudness;
+          for (let i = 0; i < y.length; i++) sides[c][at + i] += y[i] * loudness;
         });
       }
       // the instrument's body: three wide resonances on top of the plain sound, then a low-pass
@@ -901,6 +926,7 @@ export const sounds = {
   swell: track('swell', {
     about: 'a riser: noise growing from dark to brighter over the whole note, cut off at its end (no pitch)',
     ring: ringOf('swell'),
+    cut: true,
     note: NOTES.swell,
   }),
   voice: track('voice', {
@@ -933,6 +959,7 @@ for (const source of Object.keys(NOTES)) {
   sounds[`brr:${source}`] = track(`brr:${source}`, {
     about: `the ${source} kept the way brr keeps the celesta. Options: rate`,
     ring: 0.8,
+    cut: source === 'swell',
     note: chipNote(source),
     own: ['rate'],
   });

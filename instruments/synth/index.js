@@ -16,9 +16,12 @@
 // Sounds are grouped in families, one file each (see sounds.js). A family file exports
 //   about   one line
 //   sounds  { name: { about, ring, note(n, ctx) } }
-//     ring          seconds computed after the note is let go: a number, or a function (note, options) of
-//                   the note and the track's options when it depends on them
-//     note(n, ctx)  one note: n = { f (Hz), midi, held (s), v, length (samples), ...the song's own note fields },
+//     ring          seconds the sound expects to need after the note is let go: a number, or a function
+//                   (note, options). It is a first guess: a note still sounding at its end is computed
+//                   again, longer, until it has died away (tail.js)
+//     cut           true for a sound that is meant to stop dead (a riser, a sound played backwards)
+//     note(n, ctx)  one note: n = { f (Hz), midi, held (s), v, length (samples), rings (s after it is
+//                   let go), ...the song's own note fields },
 //                   ctx = { rate, random() 0..1, normal() (mean 0, deviation 1), options (the track's),
 //                           start (the second at which beat 0 falls),
 //                           pan (the track's: it is applied after the sound, this is only to know it) }
@@ -30,25 +33,17 @@ import crypto from 'node:crypto';
 import { midi as toMidi, frequency } from '../../core/pitch.js';
 import { clock } from '../../core/timing.js';
 import { fromDb, db, rms, peak, rng, gaussian } from '../../core/dsp.js';
+import { untilQuiet } from './tail.js';
 import { findSound } from './sounds.js';
 
 export const kind = 'synth';
-
-/** True when a note's signal is still within 20 dB of its loudest in its last 5 ms: it was chopped off. */
-function stillSounding(x, rate) {
-  let top = 0;
-  for (let i = 0; i < x.length; i++) top = Math.max(top, Math.abs(x[i]));
-  let end = 0;
-  for (let i = Math.max(0, x.length - Math.floor(0.005 * rate)); i < x.length; i++)
-    end = Math.max(end, Math.abs(x[i]));
-  return top > 0 && end > 0.1 * top;
-}
 
 const hashes = new Map();
 function codeOf(file) {
   if (!hashes.has(file)) {
     const h = crypto.createHash('sha1');
     h.update(fs.readFileSync(new URL('./index.js', import.meta.url)));
+    h.update(fs.readFileSync(new URL('./tail.js', import.meta.url)));
     h.update(fs.readFileSync(new URL(`./${file}`, import.meta.url)));
     // a family can keep more code in a folder of its own name
     const folder = new URL(`./${file.replace(/\.js$/, '')}/`, import.meta.url);
@@ -101,17 +96,24 @@ export async function prepare(track, { rate = 48000 } = {}) {
     if (sound.render) {
       [L, R] = sound.render(notes, ctx);
     } else {
-      L = new Float32Array(n);
-      R = new Float32Array(n);
-      for (const note of notes) {
-        const length = Math.floor((note.held + ring(note)) * rate);
-        const out = sound.note({ ...note, length }, ctx);
+      // each note is computed until it has died away (see tail.js); the track is as long as that takes
+      const memo = {};
+      const pieces = notes.map((note) => {
+        const { out, chopped } = untilQuiet(
+          (length, rings, mine) => sound.note({ ...note, length, rings }, mine),
+          { held: note.held, ring: ring(note), rate, cut: sound.cut, ctx, memo },
+        );
+        if (chopped) cut++;
         const [l, r] = Array.isArray(out) ? out : [out, out];
-        if (stillSounding(l, rate)) cut++;
-        const at = Math.round(note.t * rate);
-        for (let i = 0; i < l.length && at + i < n; i++) {
-          L[at + i] += l[i] * note.v;
-          R[at + i] += r[i] * note.v;
+        return { at: Math.round(note.t * rate), l, r, v: note.v };
+      });
+      const size = Math.max(n, ...pieces.map((p) => p.at + p.l.length));
+      L = new Float32Array(size);
+      R = new Float32Array(size);
+      for (const { at, l, r, v } of pieces) {
+        for (let i = 0; i < l.length; i++) {
+          L[at + i] += l[i] * v;
+          R[at + i] += r[i] * v;
         }
       }
     }
@@ -124,7 +126,7 @@ export async function prepare(track, { rate = 48000 } = {}) {
       R[i] *= right;
     }
     const report = {
-      seconds: +seconds.toFixed(2),
+      seconds: +(L.length / rate).toFixed(2),
       compute_seconds: +((performance.now() - started) / 1000).toFixed(2),
       sound: track.sound,
       notes: notes.length,
@@ -144,7 +146,7 @@ export async function prepare(track, { rate = 48000 } = {}) {
     if (high) report.check.push(`${high} of ${notes.length} notes are above 10 kHz`);
     if (cut) {
       report.check.push(
-        `${cut} of ${notes.length} notes stop while still sounding (within 20 dB of their loudest): the sound's ring is too short for them`,
+        `${cut} of ${notes.length} notes stop while still sounding (within 20 dB of their loudest): they do not die away in 16 times the sound's ring`,
       );
     }
     return { stereo: [L, R], report };
