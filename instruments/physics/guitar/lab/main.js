@@ -977,6 +977,12 @@ async function start() {
   audio = { ctx, node, conv };
   refreshDesk();
   node.port.onmessage = (e) => {
+    if (e.data.type === 'error') {
+      console.error(e.data.message);
+      (window.__workletErrors ||= []).push(e.data);
+      $('importStatus').textContent =
+        `The guitar could not do "${e.data.what}": ${e.data.message.split('\n')[0]}`;
+    }
     if (e.data.type === 'state') state = e.data;
     else if (e.data.type === 'slip') {
       const i = PAD.indexOf(e.data.s);

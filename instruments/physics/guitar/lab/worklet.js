@@ -8,6 +8,21 @@ import { performNotes, notesEnd } from '../perform.js';
 import { LEAD_IN } from '../../../../core/timing.js';
 import { SONGS } from '/lab/songs.js'; // written by the server: every guitar track of every song in songs/
 
+const BY_HAND = new Set([
+  'touch',
+  'pluck',
+  'strum',
+  'fret',
+  'frets',
+  'hammer',
+  'pullOff',
+  'bend',
+  'slide',
+  'tap',
+  'mute',
+  'palm',
+]);
+
 class GuitarProcessor extends AudioWorkletProcessor {
   constructor(o) {
     super();
@@ -21,9 +36,21 @@ class GuitarProcessor extends AudioWorkletProcessor {
     this.spent = 0;
     this.load = 0;
     this.seed = 1;
+    this.songEnd = 0; // when the song being played ends, in the guitar's time
     // a string just left the touching finger (the phone buzzes)
     this.H.onSlip = (s, F) => this.port.postMessage({ type: 'slip', s, F });
-    this.port.onmessage = (e) => this.msg(e.data);
+    this.port.onmessage = (e) => {
+      try {
+        this.msg(e.data);
+      } catch (err) {
+        // tell the page instead of failing silently on the audio thread
+        this.port.postMessage({
+          type: 'error',
+          what: e.data.type,
+          message: String(err && err.stack ? err.stack : err),
+        });
+      }
+    };
   }
 
   /** Play a list of notes ({ b, s, f, r, ... }, beats): the same code a render uses, starting `lead` seconds from now. */
@@ -41,6 +68,13 @@ class GuitarProcessor extends AudioWorkletProcessor {
   msg(m) {
     const g = this.g,
       H = this.H;
+    // playing by hand while a song is running stops the song: otherwise the hands would finish the whole
+    // song first and only then do what was asked
+    if (BY_HAND.has(m.type) && g.time < this.songEnd) {
+      H.halt();
+      this.songEnd = 0;
+      this.port.postMessage({ type: 'interrupted' });
+    }
     switch (m.type) {
       case 'touch':
         H.touch(m.ph, m);
@@ -97,6 +131,7 @@ class GuitarProcessor extends AudioWorkletProcessor {
         } else {
           end = this.playNotes(track.notes(), track, 0.8);
         }
+        this.songEnd = end;
         this.port.postMessage({ type: 'song', end, now: g.time, audit: H.audit() });
         break;
       }
@@ -104,10 +139,12 @@ class GuitarProcessor extends AudioWorkletProcessor {
         // an imported file
         H.halt();
         const end = this.playNotes(m.notes, m.meta, 0.8);
+        this.songEnd = end;
         this.port.postMessage({ type: 'song', end, now: g.time, audit: H.audit() });
         break;
       }
       case 'stop':
+        this.songEnd = 0;
         H.halt();
         break;
     }
@@ -117,7 +154,19 @@ class GuitarProcessor extends AudioWorkletProcessor {
     const out = outputs[0],
       n = out[0].length,
       t = Date.now();
-    this.g.process(n, this.buf);
+    try {
+      this.g.process(n, this.buf);
+    } catch (err) {
+      // report it and keep the audio thread alive (silent for this block) instead of dying without a word
+      if (!this.failed)
+        this.port.postMessage({
+          type: 'error',
+          what: 'physics',
+          message: String(err && err.stack ? err.stack : err),
+        });
+      this.failed = true;
+      for (const b of this.buf) b.fill(0);
+    }
     for (let c = 0; c < out.length && c < this.buf.length; c++) {
       const o = out[c],
         b = this.buf[c];
