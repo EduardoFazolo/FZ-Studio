@@ -327,7 +327,9 @@ export const sounds = {
   }),
   kick: sound('kick', {
     about: 'drum-machine kick: a sine dropping fast to a low note, with a click on top (no pitch)',
-    ring: 0.5,
+    // long enough for the drum to die away (35 dB down at the default decay); at 0.5 s it was cut while
+    // still clearly sounding
+    ring: 1.5,
     pitched: false,
     fixed: true,
     // pitch: Hz the drum settles at. decay: seconds it takes to die away. click: level of the click
@@ -404,8 +406,10 @@ export const sounds = {
     },
   }),
   boom: sound('boom', {
-    about: 'impact: a very low sine sinking for almost two seconds, with a thud of low noise (no pitch)',
-    ring: 1.8,
+    about:
+      'impact: a very low sine sinking and dying away over four seconds, with a thud of low noise (no pitch)',
+    // long enough to die away (35 dB down); at 1.8 s it was cut while still clearly sounding
+    ring: 4,
     pitched: false,
     fixed: true,
     make({ n }, set, { rate, normal }) {

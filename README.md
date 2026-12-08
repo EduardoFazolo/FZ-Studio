@@ -1,10 +1,69 @@
 # FZ-Studio
 
-Let your agent make music. A song is written as code (or loaded from MIDI / MusicXML), and FZ-Studio
-renders it to audio from the command line: one saved track per instrument, plus the mix.
+**Let your AI coding agent make music.** You describe a piece, your agent writes a small JavaScript
+song file (or loads MIDI / MusicXML), and FZ-Studio renders it to audio from the command line — one
+saved track per instrument, plus the mix.
 
-There is no editor. Two local web pages come with it: the song debugger, for listening to a rendered
-song track by track, and the guitar lab, a 3D view where the physics guitar is played live.
+![How FZ-Studio works](docs/how-it-works.svg)
+
+### How it works in 30 seconds
+
+1. **You describe the music; your agent writes code.** A song is a single file in `songs/` combining
+   up to three separate kinds of instrument: a **physics guitar** (simulated strings, hands, wooden
+   body and room), **sampled** recordings of real players, and **synth** formulas.
+2. **FZ-Studio renders and measures.** `fz render` computes each instrument to its own dry WAV file,
+   applies any effects to produce the mix, and prints a diagnostic report (hand playability, pitch
+   accuracy, levels). Your agent cannot hear, so it reads that report to fix mistakes and iterate.
+3. **You listen and steer.** There is no DAW or timeline editor. Instead, two local web pages come
+   with it: **`fz debug`** lets you solo tracks and give timestamped feedback (_"at 0:21 the cellos
+   are too loud"_), and **`fz lab`** lets you play the physics guitar live in 3D.
+
+### Try it
+
+Needs [Node.js](https://nodejs.org) 20 or newer. Nothing else — rendering has zero dependencies to
+install.
+
+```sh
+git clone <this repository> fz-studio
+cd fz-studio
+node bin/fz.mjs render songs/romanza.js   # renders 85 s of physics guitar in ~30 s
+node bin/fz.mjs debug romanza             # listen track-by-track at http://127.0.0.1:5395
+```
+
+> Want to play the guitar live in 3D? Run `npm install` once (for `three.js`), then
+> `node bin/fz.mjs lab` and open http://127.0.0.1:5398.
+
+---
+
+## For Agents
+
+> Read [AGENTS.md](AGENTS.md) before writing or editing songs — it is the full authoring guide
+> (guitar note fields, hand API, report diagnostics, sampler/synth options, and repository rules).
+
+### Core agent workflow
+
+1. **Write or edit** one JS module in `songs/<name>.js` (see [Writing a song](#writing-a-song)).
+2. **Render** with `node bin/fz.mjs render songs/<name>.js` (or `fz render <name>` after `npm link`).
+   While iterating on a passage, return fewer bars to keep renders short (~0.4 s compute per 1 s of
+   physics guitar).
+3. **Read the stdout report.** It is the instrument's own measurement and your only evidence. Fix
+   every error or `CHECK` line, then re-render. Only changed tracks recompute; mix/effect edits
+   never recompute instruments (`fz mix <name>`).
+4. **Hand off to the human** with `fz debug <name>` and ask for timestamped feedback
+   (`"at 0:21 the cellos are too loud"`).
+
+### Non-negotiable rules
+
+- **Hands never teleport.** Guitar tracks must go through `track.notes` or `track.play`
+  (`Hands.player()`), never the guitar engine directly. The report must read
+  `jumps 0, faster than a person 0, grips out of reach 0`; otherwise `fz render` exits with an error.
+- **Keep the three instrument kinds distinct** in code and prose: only `guitar` is physics;
+  `sampler` plays recordings; `synth` is formulas (not physics, not samples).
+- **Guitar is dry by default.** No EQ, compression, clipping, or reverb unless the song explicitly
+  adds it in `mix.effects`.
+- **Never commit audio:** never commit `out/` or `samples/`.
+- **No voice/speech generation and no AI music generation.**
+- **Report plainly:** state what was rendered, what the report measured, and what failed.
 
 ## What is in it
 
@@ -31,7 +90,8 @@ Not in it: no voice or speech generation, and no AI music generation.
 
 ## From clone to a first rendered song
 
-Needs [Node.js](https://nodejs.org) 20 or newer. Nothing else: rendering has no dependencies to install.
+Needs [Node.js](https://nodejs.org) 20 or newer. Nothing else: rendering has no dependencies to
+install.
 
 ```sh
 git clone <this repository> fz-studio
@@ -100,8 +160,8 @@ fz score piece.mid                # list its tracks
 fz render piece.mid --track 1     # one track, on the physics guitar
 ```
 
-A guitar tab (MusicXML with strings and frets) keeps its fingering; other notes get a fingering worked
-out. The automatic fingering is not always playable: the report says so (`grips out of reach`,
+A guitar tab (MusicXML with strings and frets) keeps its fingering; other notes get a fingering
+worked out. The automatic fingering is not always playable: the report says so (`grips out of reach`,
 `late actions`) and the command exits with an error instead of faking it.
 
 ## Writing a song
@@ -177,6 +237,7 @@ debugger/                 the song debugger: data export, page, local server
 songs/                    example songs
 examples/                 one more song, using four instruments
 skills/                   written methods for agents (finding and adding sample libraries)
+docs/                     visuals and documentation assets
 samples/                  downloaded recordings (ignored by git)
 out/                      rendered audio (ignored by git)
 ```
@@ -184,17 +245,18 @@ out/                      rendered audio (ignored by git)
 ## The physics guitar, honestly
 
 - It is a model of one classical guitar (nylon; a steel-string setting exists) in one small room.
-  What is modelled, which published measurements it was checked against, and where it is still
-  not a real guitar are in [instruments/physics/guitar/README.md](instruments/physics/guitar/README.md).
+  What is modelled, which published measurements it was checked against, and where it is still not a
+  real guitar are in [instruments/physics/guitar/README.md](instruments/physics/guitar/README.md).
 - `fz validate` runs 21 checks against published measurements. 19 pass. The two that fail are both
   about the main resonance of the top near 181 Hz, which is too lively (details in that README).
 - The hands are part of the model. Every hand, arm and finger move is travelled at human speed;
-  nothing teleports. A song that asks for something a player cannot do is reported, not played anyway.
+  nothing teleports. A song that asks for something a player cannot do is reported, not played
+  anyway.
 - It computes faster than it plays (about 0.37 s per second of sound on the laptop it was developed
   on), so it can be played live: `fz lab` opens a 3D view of the guitar in its room, where you pluck,
-  strum, fret and tap with the mouse or on a phone, move the microphones, or let any guitar track from
-  `songs/` play while you watch the strings, the top and the hands move. The lab needs `npm install`
-  once (it draws with three.js).
+  strum, fret and tap with the mouse or on a phone, move the microphones, or let any guitar track
+  from `songs/` play while you watch the strings, the top and the hands move. The lab needs
+  `npm install` once (it draws with three.js).
 - No listening test against recordings of real guitars has been done.
 
 ## The sampled sounds
@@ -204,9 +266,9 @@ The recordings come from five libraries, all released under CC0 1.0 (public doma
 [VCSL](https://github.com/sgossner/VCSL) by Versilian Studios,
 [Virtuosity Drums](https://github.com/sfzinstruments/virtuosity_drums) by Versilian Studios and
 Karoryfer Samples, and the finger bass and jazz electric guitar of
-[FreePats](https://freepats.zenvoid.org). `fz samples` shows which library each sound is from.
-They are downloaded from each project's own site by `fz samples fetch`; none are included here and
-none should ever be committed. Nothing is added to a recording unless the song asks for it.
+[FreePats](https://freepats.zenvoid.org). `fz samples` shows which library each sound is from. They
+are downloaded from each project's own site by `fz samples fetch`; none are included here and none
+should ever be committed. Nothing is added to a recording unless the song asks for it.
 
 More sounds can come from other libraries with a licence that allows it.
 [skills/samples/SKILL.md](skills/samples/SKILL.md) is the method: where to look, how to check the
@@ -230,8 +292,8 @@ numpy and scipy) and is committed too.
 
 - Copy it, change it, share it, build your own things and free apps with it.
 - The music you render is yours. Publish it, sell it, no conditions from this project.
-- You may not sell this code, or a paid product or service whose value comes mainly from it,
-  without a separate agreement with the author.
+- You may not sell this code, or a paid product or service whose value comes mainly from it, without
+  a separate agreement with the author.
 
 That last condition makes FZ-Studio source-available, not open source in the strict sense.
 
