@@ -95,7 +95,7 @@ async function songFromLayers(file, { synth, loop } = {}) {
     slug,
     meta: { title: slug, bpm: score.bpm, ...(loop ? { loop: beats(+loop) } : {}) },
     tracks,
-    mix: family.chain ? family.chain(Object.keys(tracks)) : {},
+    mix: family.chain ? family.chain(Object.keys(tracks), tracks) : {},
     sections: [],
     imported: `${path.basename(file)}: ${Object.keys(tracks).length} tracks on the ${synth} synth sounds, ${score.bpm.toFixed(1)} BPM`,
   };

@@ -10,28 +10,137 @@ export const beatTime = (beat, bpm) => LEAD_IN + (beat * 60) / bpm;
 
 /**
  * The clock of a song, from its meta:
- *   bpm     the tempo
- *   tempo   optional tempo changes: [{ beat, bpm }, ...]. Each holds from its beat until the next one.
+ *   bpm     the tempo at beat 0
+ *   tempo   optional tempo marks, each at a beat: [{ beat, bpm }, ...]. A mark holds until the next one.
+ *           A mark can also say:
+ *             glide: true   from this mark the tempo moves evenly to the next mark's, instead of jumping
+ *                           there (each beat a little shorter, or longer, than the one before)
+ *             at: seconds   this beat falls exactly this many seconds after beat 0 (to meet a moment in a
+ *                           film, say). The stretch before it then runs at whatever steady tempo gets there
+ *                           on time, and the song goes on at that tempo unless the mark names a new bpm.
+ *                           With glide on the mark before, the tempo starts at that mark's bpm and moves
+ *                           evenly to whatever gets there on time.
+ *           A mark at beat 0 can only say glide: the tempo there is meta.bpm.
  *   loop    optional: the song is a loop this many beats long
- * Returns { time(beat) -> seconds, lead, loop } where loop is the loop's length in seconds (or null).
+ * Returns { time(beat) -> seconds, bpm(beat) -> the tempo at that beat, lead, loop, steady } where loop is
+ * the loop's length in seconds (or null) and steady says there is one tempo throughout.
  */
 export function clock({ bpm, tempo, loop } = {}) {
   if (!(bpm > 0)) throw new Error('a song needs meta.bpm');
   const lead = loop ? 0 : LEAD_IN;
-  const changes = [{ beat: 0, bpm }, ...(tempo || []).filter((c) => c.beat > 0)].sort(
-    (a, b) => a.beat - b.beat,
-  );
+  const given = tempo || [];
+  const changes = [
+    { beat: 0, bpm, glide: given.some((c) => c.beat === 0 && c.glide), first: true },
+    ...given.filter((c) => c.beat > 0),
+  ].sort((a, b) => a.beat - b.beat);
+
+  // each mark: its beat, its time, the tempo as it leaves the mark (bpm, and `from`: seconds per beat),
+  // the length of a beat as it reaches the next mark (to), and the seconds and beats until the next mark
+  const marks = [];
   let t = lead;
-  const marks = changes.map((c, i) => {
-    if (i > 0) t += ((c.beat - changes[i - 1].beat) * 60) / changes[i - 1].bpm;
-    return { beat: c.beat, bpm: c.bpm, t };
+  let arriving = 60 / bpm; // seconds per beat on reaching the mark
+  changes.forEach((c, i) => {
+    const next = changes[i + 1];
+    const from = c.bpm > 0 ? 60 / c.bpm : arriving;
+    const mark = {
+      beat: c.beat,
+      t,
+      bpm: c.bpm > 0 ? c.bpm : 60 / from,
+      from,
+      to: from,
+      seconds: 0,
+      beats: 0,
+    };
+    marks.push(mark);
+    if (!next) {
+      if (c.glide) throw new Error(`meta.tempo: the mark at beat ${c.beat} glides, but no mark follows it`);
+      return;
+    }
+    const beats = next.beat - c.beat;
+    if (!(beats > 0)) throw new Error(`meta.tempo: two marks at beat ${next.beat}`);
+    let seconds;
+    if (next.at !== undefined) {
+      seconds = lead + next.at - t;
+      if (!(seconds > 0))
+        throw new Error(
+          `meta.tempo: beat ${next.beat} cannot fall at ${next.at} s: beat ${c.beat} is already later`,
+        );
+      if (c.glide) {
+        mark.to = (2 * seconds) / beats - from;
+        if (!(mark.to > 0))
+          throw new Error(
+            `meta.tempo: gliding from beat ${c.beat}, beat ${next.beat} cannot be reached by ${next.at} s`,
+          );
+      } else {
+        if (c.bpm > 0 && !c.first)
+          throw new Error(
+            `meta.tempo: the mark at beat ${c.beat} names a bpm, and the next mark says when it falls (at): ` +
+              'give one or the other, or add glide: true',
+          );
+        mark.from = mark.to = seconds / beats;
+        mark.bpm = (60 * beats) / seconds;
+      }
+    } else if (c.glide) {
+      if (!(next.bpm > 0))
+        throw new Error(`meta.tempo: the mark at beat ${c.beat} glides, so the mark after it needs a bpm`);
+      mark.to = 60 / next.bpm;
+      seconds = (beats * (mark.from + mark.to)) / 2;
+    } else {
+      seconds = (beats * 60) / mark.bpm;
+    }
+    mark.seconds = seconds;
+    mark.beats = beats;
+    t += seconds;
+    arriving = mark.to;
   });
-  const time = (beat) => {
+
+  const find = (beat) => {
     let k = 0;
     while (k + 1 < marks.length && marks[k + 1].beat <= beat) k++;
-    return marks[k].t + ((beat - marks[k].beat) * 60) / marks[k].bpm;
+    return marks[k];
   };
-  return { time, lead, loop: loop ? time(loop) : null, steady: marks.length === 1 };
+  const time = (beat) => {
+    const m = find(beat);
+    const x = m.beats ? (beat - m.beat) / m.beats : 0;
+    if (m.from === m.to || x <= 0) return m.t + ((beat - m.beat) * 60) / m.bpm;
+    // the beat length moves in a straight line from `from` to `to` across the stretch
+    return m.t + m.seconds * (x + ((m.from - m.to) / (m.from + m.to)) * x * (1 - x));
+  };
+  const bpmAt = (beat) => {
+    const m = find(beat);
+    const x = m.beats ? Math.max(0, (beat - m.beat) / m.beats) : 0;
+    return 60 / (m.from + (m.to - m.from) * x);
+  };
+  return { time, bpm: bpmAt, lead, loop: loop ? time(loop) : null, steady: marks.length === 1 };
+}
+
+/**
+ * meta.bpm and meta.tempo for a tempo map written as stretches that each start and end at a known second:
+ *   spans  [[first beat, last beat, first second, last second, push], ...], end to end, from beat 0 at 0 s.
+ *          push 0 is a steady tempo; push 0.1 speeds up through the stretch: its first beat is 10% longer
+ *          than the stretch's average beat and its last 10% shorter.
+ * Returns { bpm, tempo }.
+ */
+export function tempoFromSpans(spans) {
+  if (!spans.length || spans[0][0] !== 0 || spans[0][2] !== 0)
+    throw new Error('the first span has to start at beat 0 and second 0');
+  const tempo = [];
+  let bpm;
+  spans.forEach(([b0, b1, t0, t1, push = 0], i) => {
+    if (i > 0 && (b0 !== spans[i - 1][1] || t0 !== spans[i - 1][3]))
+      throw new Error(`span ${i} does not start where span ${i - 1} ends`);
+    const starts = (60 * (b1 - b0)) / ((t1 - t0) * (1 + push));
+    if (i === 0) {
+      bpm = starts;
+      if (push) tempo.push({ beat: 0, glide: true });
+    } else {
+      // the mark that ends the stretch before also starts this one
+      const mark = tempo[tempo.length - 1];
+      if (push) Object.assign(mark, { bpm: starts, glide: true });
+    }
+    tempo.push({ beat: b1, at: t1 });
+  });
+  return { bpm, tempo };
 }
 
 /** Fold a recording onto a loop of `n` samples: whatever rings past the end comes back in at the start. */
@@ -62,9 +171,10 @@ export function circular(fx) {
         return y;
       };
       const out = fx.apply([three(L), three(R)], rate, { turns: 3 });
-      if (out[0].length !== 3 * n)
-        throw new Error(`effect "${fx.name}" changes the length, so it cannot run on a loop`);
-      return out.map((x) => x.slice(n, 2 * n));
+      // an effect that changes the length (a slowed-down tape) changes all three turns alike: the loop
+      // becomes a third of what comes back
+      const turn = Math.round(out[0].length / 3);
+      return out.map((x) => x.slice(turn, 2 * turn));
     },
   };
 }

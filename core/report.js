@@ -73,6 +73,10 @@ export function printReport(song, result, { verbose = false } = {}) {
     }
     if (report.sound && report.recordings_used === undefined) {
       console.log(`  ${report.notes} notes on "${report.sound}" (computed from formulas, no recordings)`);
+    } else if (report.sound && report.recorded_range === 'as single hits') {
+      console.log(
+        `  ${report.notes} notes on "${report.sound}", from ${report.recordings_used} of its ${report.recordings_in_sound} recordings (single hits, played as recorded)`,
+      );
     } else if (report.sound) {
       console.log(
         `  ${report.notes} notes from ${report.recordings_used} of the ${report.recordings_in_sound} recordings of ` +

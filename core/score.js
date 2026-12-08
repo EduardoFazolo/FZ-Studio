@@ -1,4 +1,5 @@
 // Reads a score file into plain notes: Standard MIDI (.mid, .midi) or MusicXML (.xml, .musicxml, uncompressed).
+// Writes notes to a Standard MIDI file: writeMidi() below.
 //
 //   const score = readScore('piece.mid');
 //   score.bpm                         tempo of the file
@@ -48,7 +49,7 @@ function readMidi(buf) {
     const length = u32();
     const end = p + length;
     const track = { name: '', program: -1, channel: -1, notes: [] };
-    const sounding = new Map(); // channel * 128 + note -> [tick, velocity]
+    const sounding = new Map(); // channel * 128 + note -> [[tick, velocity], ...] of the notes that are on
     let tick = 0;
     let running = 0; // the last status byte: MIDI leaves it out when it repeats
     while (p < end) {
@@ -89,14 +90,22 @@ function readMidi(buf) {
       const b = u8();
       const key = channel * 128 + a;
       if (type === 0x90 && b > 0) {
-        sounding.set(key, [tick, b]);
+        if (!sounding.has(key)) sounding.set(key, []);
+        sounding.get(key).push([tick, b]);
         track.channel = channel;
       } else if (type === 0x80 || type === 0x90) {
-        const on = sounding.get(key);
-        if (on) {
-          track.notes.push({ from: on[0], to: tick, m: a, v: on[1], channel });
-          sounding.delete(key);
-        }
+        // a note-off ends every note of that pitch that is sounding (a note started twice ends twice),
+        // except one that starts at this very tick
+        const on = sounding.get(key) || [];
+        const ended = on.filter(([from]) => from !== tick);
+        for (const [from, velocity] of ended)
+          track.notes.push({ from, to: tick, m: a, v: velocity, channel });
+        if (ended.length && ended.length < on.length)
+          sounding.set(
+            key,
+            on.filter(([from]) => from === tick),
+          );
+        else sounding.delete(key);
       }
     }
     p = end;
@@ -123,6 +132,7 @@ function readMidi(buf) {
   return {
     // the tempo the piece settles into: the second tempo mark when there is one (the first is often a placeholder)
     bpm: 60e6 / tempos[Math.min(1, tempos.length - 1)][1],
+    ticksPerBeat,
     barTime: (bar) => seconds((bar - 1) * ticksPerBar),
     tracks: tracks.map((track) => ({
       name: track.name,
@@ -131,6 +141,76 @@ function readMidi(buf) {
       notes: track.notes.map((n) => ({ t: seconds(n.from), e: seconds(n.to), m: n.m, v: n.v })),
     })),
   };
+}
+
+/**
+ * Write notes to a Standard MIDI file (format 1: a tempo track, then one track per entry).
+ *   bpm           one tempo for the whole file
+ *   ticksPerBeat  how finely time is written. Times are rounded to the nearest tick.
+ *   tracks        [{ name, program, drums, notes: [{ t, e, m, v }] }] as readScore() gives them:
+ *                 t, e start and end in seconds, m MIDI note number, v velocity 1..127.
+ *                 program below 0 or left out: no instrument is named. drums: the track goes on channel 10.
+ * Two notes of one pitch that overlap in one track cannot be told apart in a MIDI file: keep them apart.
+ */
+export function writeMidi(file, { bpm, ticksPerBeat = 480, tracks }) {
+  if (!(bpm > 0)) throw new Error('writeMidi needs a bpm');
+  const perBeat = Math.round(60e6 / bpm); // microseconds: the tempo as the file stores it
+  const tick = (seconds) => Math.round(((seconds * 1e6) / perBeat) * ticksPerBeat);
+  const variable = (value) => {
+    const bytes = [value & 0x7f];
+    while ((value = Math.floor(value / 128)) > 0) bytes.unshift((value & 0x7f) | 0x80);
+    return bytes;
+  };
+  const chunk = (id, bytes) => {
+    const head = Buffer.alloc(8);
+    head.write(id, 0, 'latin1');
+    head.writeUInt32BE(bytes.length, 4);
+    return Buffer.concat([head, Buffer.from(bytes)]);
+  };
+  const END = [0x00, 0xff, 0x2f, 0x00];
+
+  const header = [
+    0,
+    1,
+    (tracks.length + 1) >> 8,
+    (tracks.length + 1) & 255,
+    ticksPerBeat >> 8,
+    ticksPerBeat & 255,
+  ];
+  const tempo = [0x00, 0xff, 0x51, 0x03, perBeat >> 16, (perBeat >> 8) & 255, perBeat & 255];
+  const signature = [0x00, 0xff, 0x58, 0x04, 4, 2, 24, 8]; // 4/4
+  const chunks = [chunk('MThd', header), chunk('MTrk', [...tempo, ...signature, ...END])];
+
+  let pitched = 0;
+  for (const track of tracks) {
+    // channel 10 (number 9) is the drum channel; the other tracks take the remaining fifteen in turn
+    const channel = track.drums ? 9 : [0, 1, 2, 3, 4, 5, 6, 7, 8, 10, 11, 12, 13, 14, 15][pitched++ % 15];
+    const bytes = [];
+    if (track.name) {
+      const name = Buffer.from(track.name, 'latin1');
+      bytes.push(0x00, 0xff, 0x03, ...variable(name.length), ...name);
+    }
+    if (track.program >= 0) bytes.push(0x00, 0xc0 | channel, track.program & 127);
+    const events = [];
+    track.notes.forEach((n, order) => {
+      const from = tick(n.t);
+      const to = Math.max(from + 1, tick(n.e));
+      const m = Math.round(n.m);
+      const v = Math.min(127, Math.max(1, Math.round(n.v)));
+      if (m < 0 || m > 127) throw new Error(`writeMidi: note ${n.m} is outside MIDI's 0..127`);
+      events.push({ at: from, on: 1, order, bytes: [0x90 | channel, m, v] });
+      events.push({ at: to, on: 0, order, bytes: [0x80 | channel, m, 0] });
+    });
+    // in time order; at the same tick the notes that end come before the notes that start
+    events.sort((a, b) => a.at - b.at || a.on - b.on || a.order - b.order);
+    let now = 0;
+    for (const event of events) {
+      bytes.push(...variable(event.at - now), ...event.bytes);
+      now = event.at;
+    }
+    chunks.push(chunk('MTrk', [...bytes, ...END]));
+  }
+  fs.writeFileSync(file, Buffer.concat(chunks));
 }
 
 // ---- MusicXML ------------------------------------------------------------------------------------------

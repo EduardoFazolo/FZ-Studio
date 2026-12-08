@@ -32,11 +32,21 @@ function compress([L, R], rate, { ratio = 2, attack = 0.03, release = 0.3, reduc
  *   soft    dB above 3 kHz (negative softens the attacks)
  *   low     dB below 150 Hz
  *   reduce  dB the compressor takes off the loudest moments, 0 = no compressor
+ *   ratio, attack, release  the compressor: how much it turns down what is above its threshold (2 = half),
+ *           and the seconds it takes to react and to let go
  */
-export function glue({ drive = 0.3, soft = -4, low = -3, reduce = 3 } = {}) {
+export function glue({
+  drive = 0.3,
+  soft = -4,
+  low = -3,
+  reduce = 3,
+  ratio = 2,
+  attack = 0.03,
+  release = 0.3,
+} = {}) {
   return {
     name: 'glue',
-    params: { drive, soft, low, reduce },
+    params: { drive, soft, low, reduce, ratio, attack, release },
     apply(input, rate) {
       let y = input.map((ch) => Float64Array.from(ch));
       const n = y[0].length;
@@ -62,7 +72,7 @@ export function glue({ drive = 0.3, soft = -4, low = -3, reduce = 3 } = {}) {
       };
       if (soft) shelf(butter(1, 3000, 'high', rate), soft);
       if (low) shelf(butter(1, 150, 'low', rate), low);
-      if (reduce) y = compress(y, rate, { reduce });
+      if (reduce) y = compress(y, rate, { reduce, ratio, attack, release });
       return y.map((ch) => Float32Array.from(ch));
     },
   };

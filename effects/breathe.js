@@ -7,20 +7,24 @@
 import { rms, scale } from '../core/dsp.js';
 
 /**
- *   period  seconds per breath
- *   depth   dB from the bottom of a breath to its top
- *   inhale  share of each breath spent rising (0..1)
- *   peak    where in each breath the top falls (0..1). Default: at `inhale`, so the piece starts at the bottom.
+ *   period   seconds per breath
+ *   breaths  instead of `period`: how many breaths fit in the whole piece (in a loop: in one turn of it),
+ *            so a loop ends where a breath ends
+ *   depth    dB from the bottom of a breath to its top
+ *   inhale   share of each breath spent rising (0..1)
+ *   peak     where in each breath the top falls (0..1). Default: at `inhale`, so the piece starts at the bottom.
  */
-export function breathe({ period = 10, depth = 7, inhale = 0.4, peak = inhale } = {}) {
+export function breathe({ period = 10, breaths = null, depth = 7, inhale = 0.4, peak = inhale } = {}) {
   return {
     name: 'breathe',
-    params: { period, depth, inhale, peak },
-    apply([L, R], rate) {
+    params: { period, breaths, depth, inhale, peak },
+    // turns: how many times the piece is repeated in what is given (3 when it runs round a loop)
+    apply([L, R], rate, { turns = 1 } = {}) {
       const n = L.length;
+      const each = breaths ? n / turns / breaths / rate : period; // seconds per breath
       const gain = new Float32Array(n);
       for (let i = 0; i < n; i++) {
-        const phase = (((i / rate / period + inhale - peak) % 1) + 1) % 1;
+        const phase = (((i / rate / each + inhale - peak) % 1) + 1) % 1;
         const shape =
           phase < inhale
             ? 0.5 - 0.5 * Math.cos((Math.PI * phase) / inhale)

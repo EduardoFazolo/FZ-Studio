@@ -1,6 +1,10 @@
 // The families of synth sounds. A sound is named "<family>.<sound>", for example "rpg.box".
 const FAMILIES = {
+  console: 'console.js',
   rpg: 'rpg.js',
+  band: 'band.js',
+  soft: 'soft.js',
+  trance: 'trance.js',
 };
 
 const loaded = new Map();

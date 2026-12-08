@@ -6,10 +6,12 @@ agent; a person can follow it the same way.
 ## What you are working with
 
 - A **song** is one JS module in `songs/`. It names its tracks; each track is played by an instrument.
-- There are **two kinds of instrument**, and they must stay clearly apart in code and in words:
-  - `guitar` is a **physics** instrument: the sound is computed from a model. No recordings.
+- There are **three kinds of instrument**, and they must stay clearly apart in code and in words:
+  - `guitar` is a **physics** instrument: the sound is computed from a model of a real guitar. No recordings.
   - `sampler` is a **sampled** instrument: it plays recordings of real players.
-- **Effects** are separate from both. They run when the mix is made.
+  - `synth` is a **synth** instrument: the sound is computed from simple formulas (sine waves, noise,
+    filters). It is not a model of a real instrument and it uses no recordings.
+- **Effects** are separate from all three. They run when the mix is made.
 - Everything is rendered from the command line. Each instrument's track is saved on its own;
   the mix is made from the saved tracks.
 
@@ -56,6 +58,14 @@ export const sections = [
 ```
 
 All tracks share one clock: beat 0 is 0.5 s into the recording (the hands need a moment to get into place).
+
+`meta` can also hold:
+
+- `tempo: [{ beat: 32, bpm: 96 }, ...]`: tempo changes. Add `glide: true` to reach a tempo gradually.
+- `loop: 64`: the song is a loop of that many beats. Beat 0 is then the first sample, whatever rings past
+  the end comes back in at the start, and every effect runs round the loop, so the file repeats with no seam.
+
+The physics guitar cannot play in a loop or over tempo changes yet.
 
 ## The physics guitar
 
@@ -162,24 +172,60 @@ cellos: { instrument: 'sampler', sound: 'cellos', notes: () => [{ b: 0, d: 4, m:
 - Its report says how many recordings were used and how far the furthest note was re-pitched. More
   than 3 semitones is flagged: write within the recorded range.
 
+That is the short form. The sampled instrument has five ways of writing notes (pitched notes, single
+hits, a drum kit, an electric bass, a recorded pluck on a computed string) and more options (slides,
+hammer-ons, joined notes, tone, an amplifier). They are all described at the top of
+`instruments/sampled/index.js`, and `fz samples <sound>` lists what one sound takes.
+
 Finding a new sample library, checking that its licence allows it, and adding it: follow
 [skills/samples/SKILL.md](skills/samples/SKILL.md).
 
 Limits to keep in mind: one recorded loudness per sound (`v` only turns the level up or down), no
 legato between notes, no round-robin variation.
 
+## The synth instrument
+
+```js
+box: { instrument: 'synth', sound: 'rpg.box', pan: -0.25, detune: -34, notes: () => [{ b: 0, d: 1, m: 'E5', v: 0.6 }] }
+```
+
+- `b` beat, `d` length in beats, `m` pitch, `v` loudness 0..1 (a MIDI velocity divided by 127; default 0.63).
+- Track options: `gain` (dB), `pan`, `detune` (cents), `seed`, `tail`, plus the sound's own.
+- `fz sounds` lists every sound. A sound is named `<family>.<sound>`; a family is one file in
+  `instruments/synth/`, and the options of its sounds are described there:
+  - `band`: a band and an orchestra (guitars, bass, pianos, strings, a soft kit, string sections)
+  - `soft`: three plain sounds for slow loops
+  - `rpg`: the small instrument sounds of early-2000s console role-playing games
+  - `console`: a late-1990s console's start-up sounds (short stored samples re-pitched, pads of pure partials)
+  - `trance`: electronic dance sounds (leads, filter bass, gated pad, drum machine, risers)
+- Each family file exports `chain(trackNames, tracks)`: the mix those sounds are usually heard through.
+  `export const mix = chain(Object.keys(tracks), tracks)` uses it; or write your own mix.
+- `fz render file.mid --synth rpg --loop 90` plays a MIDI file straight onto one family: each track's
+  name picks its sound and settings (`"box pan=-0.25 detune=-34"`).
+- These sounds are not physics. Do not describe a synth sound as a model of an instrument. Some sounds
+  shape a tone with vowel-like filters (`band.voice`, `console.eh`): that is a synthesizer tone, not
+  speech, and nothing here generates a voice.
+
 ## Effects
 
-`import { echo, room, breathe, haze, tv, glue } from '../effects/index.js'`
+`import { echo, room, hall, ... } from '../effects/index.js'`. Each effect is one file in `effects/`; its
+settings are described at the top of that file.
 
-| effect    | what it does                                                              | main settings                                |
-| --------- | ------------------------------------------------------------------------- | -------------------------------------------- |
-| `room`    | puts a track in a small room, nearer or further back                      | `depth` 0..1, `seconds`                      |
-| `echo`    | one delay line fed back, each repeat darker                               | `ms`, `feedback`, `wet` (dB)                 |
-| `breathe` | the level swells and recedes slowly                                       | `period` (s), `depth` (dB)                   |
-| `haze`    | worn tape inside a long dark reverb; `slow` < 1 plays it slower and lower | `slow`, `hall` (s), `wet`, `lp` (Hz), `hiss` |
-| `tv`      | an old television's small speaker and automatic volume                    | `sub`, `muffle`, `ratio`                     |
-| `glue`    | for the master: gentle saturation, softer top, a slow compressor          | `drive`, `soft`, `low`, `reduce`             |
+| effect                               | what it does                                                             |
+| ------------------------------------ | ------------------------------------------------------------------------ |
+| `room`, `ambience`, `plate`, `hall`  | a space: a small room, a short ambience, a plate reverb, a large hall    |
+| `echo`                               | one delay line fed back, each repeat darker                              |
+| `chorus`                             | a slow stereo shimmer, as on a clean electric guitar                     |
+| `breathe`, `ride`, `duck`, `fadeOut` | level over time: slow swells, drawn points, lowered during spans, a fade |
+| `shapeLevel`, `shapeTone`            | loudness or brightness of the whole piece following a drawn curve        |
+| `eq`                                 | high-pass, low-pass, shelves and bells                                   |
+| `compress`, `limit`, `glue`          | a compressor, a limiter, and gentle saturation with a slow compressor    |
+| `drive`, `softClip`                  | an amplifier's distortion; soft clipping of peaks                        |
+| `monoBelow`, `wideLows`              | the bass made mono, or made wide                                         |
+| `chip`                               | the track stored the way a 1990s console's sound chip stored a sound     |
+| `tv`, `haze`, `wow`, `hiss`, `buzz`  | wear: an old television, worn tape in a long reverb, pitch drift, noise  |
+| `slide`, `stutter`                   | a pitch slide or a repeated slice at one moment of a saved track         |
+| `polish`, `master`                   | for the whole mix: tone, width and level in one step                     |
 
 An effect goes on a track (`mix.effects.<track>`) or on the whole mix (`mix.master`). Effects never
 change the saved tracks. `haze` with `slow` changes the length, so it belongs on the master only.
@@ -210,10 +256,10 @@ These come from the owner. They are not style preferences.
 4. **Read the published research before building or changing instrument physics.** The guitar's
    README lists what it is built on. Numbers come from measurements, with the source named.
 5. **Do not rebuild the physical drums.** They were built, rejected repeatedly and deleted on
-   purpose. Percussion comes from the sampled instrument.
-6. **"No samples" is a claim about the physics instruments only.** Never write docs, comments or
-   messages that suggest the sampled sounds are physics, or that this is the first physics
-   instrument ever made. Other people have built physical models of guitars; the guitar's README
+   purpose. Percussion comes from the sampled instrument or the synth instrument.
+6. **"No samples" is never a claim about the sampled instrument, and "physics" is a claim about the
+   guitar only.** Never write docs, comments or messages that suggest the sampled sounds or the synth
+   sounds are physics, or that this is the first physics instrument ever made. Other people have built physical models of guitars; the guitar's README
    lists them.
 7. **The simulated guitar is left as computed.** No compression, clipping, EQ or added reverb on it
    by default. Effects are opt-in, per song.

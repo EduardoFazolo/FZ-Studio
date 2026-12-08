@@ -3,39 +3,69 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { readWav } from '../../core/wav.js';
+import { readFlac } from './flac.js';
 import { butter, sosfiltfilt, resample } from '../../core/dsp.js';
-import { BANK, SOUNDS } from './sounds.js';
+import { LIBRARIES, SOUNDS } from './sounds.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 
 /** Where the recordings live: $FZ_SAMPLES, or samples/ at the top of the repository (never committed). */
 export const samplesDir = () => process.env.FZ_SAMPLES || path.join(here, '..', '..', 'samples');
 
-// The exact pitch of every recording (MIDI number with its cents), measured from the recordings themselves.
-// File names say which note it is, but not how many cents sharp or flat the player was; and two notes a few
-// cents apart beat against each other.
-const PITCH = JSON.parse(fs.readFileSync(path.join(here, 'pitch.json'), 'utf8'));
+// Every recording of every library, with its exact pitch (MIDI number with its cents) measured from the
+// recording itself: { library: { file: pitch } }. File names say which note it is, but not how many cents
+// sharp or flat the player was; and two notes a few cents apart beat against each other. Recordings with
+// no pitch to speak of (drums, single hits) are listed with null. `fz samples measure` writes the numbers.
+export const pitchFile = path.join(here, 'pitch.json');
+const PITCH = JSON.parse(fs.readFileSync(pitchFile, 'utf8'));
 
-/** The recordings a sound is made of: [{ file (path inside the bank), midi (exact pitch), path (on this machine) }] */
+/** Does a recording (its path inside the library) belong to a sound? */
+function belongs(spec, file) {
+  const folder = path.posix.dirname(file);
+  const inFolder = spec.folder instanceof RegExp ? spec.folder.test(folder) : folder === spec.folder;
+  return inFolder && spec.files.test(path.posix.basename(file));
+}
+
+/**
+ * The recordings a sound is made of:
+ * [{ file (path inside the library), name (file name without its ending), midi (exact pitch, or null),
+ *    path (on this machine), library }]
+ */
 export function recordingsOf(sound) {
   const spec = SOUNDS[sound];
   if (!spec) throw new Error(`unknown sound "${sound}". Run "fz samples" for the list.`);
-  return Object.entries(PITCH)
-    .filter(
-      ([file]) => path.posix.dirname(file) === spec.folder && spec.files.test(path.posix.basename(file)),
-    )
-    .map(([file, midi]) => ({ file, midi, path: path.join(samplesDir(), BANK.id, ...file.split('/')) }));
+  if (!LIBRARIES[spec.library])
+    throw new Error(`sound "${sound}" names an unknown library "${spec.library}"`);
+  return Object.entries(PITCH[spec.library] || {})
+    .filter(([file]) => belongs(spec, file))
+    .map(([file, midi]) => ({
+      file,
+      name: path.posix.basename(file).replace(/\.[a-z]+$/, ''),
+      midi,
+      path: path.join(samplesDir(), spec.library, ...file.split('/')),
+      library: spec.library,
+    }));
+}
+
+/** Read a recording from disk, WAV or FLAC: { channels: [left, right], rate }. */
+export const readAudio = (file) => (/\.flac$/i.test(file) ? readFlac(file) : readWav(file));
+
+/** A recording at the song's rate, as it is on disk otherwise: [left, right]. */
+export function readAtRate(file, rate) {
+  const audio = readAudio(file);
+  return audio.channels.map((ch) => resample(ch, audio.rate, rate));
 }
 
 /** Level over time of a stereo recording: the square root of its power smoothed below `hz`. */
-function envelope([L, R], rate, hz) {
+export function envelope([L, R], rate, hz) {
   const power = new Float64Array(L.length);
   for (let i = 0; i < L.length; i++) power[i] = (L[i] * L[i] + R[i] * R[i]) / 2;
   return sosfiltfilt(butter(2, hz, 'low', rate), power).map((p) => Math.sqrt(Math.max(0, p)));
 }
 
-function rmsOf([L, R], from, to) {
+export function rmsOf([L, R], from, to) {
   let e = 0;
+  to = Math.min(to, L.length);
   for (let i = from; i < to; i++) e += L[i] * L[i] + R[i] * R[i];
   return Math.sqrt(e / (2 * Math.max(1, to - from)));
 }
@@ -52,8 +82,7 @@ const cache = new Map();
 export function loadRecording(recording, sound, rate) {
   const key = `${recording.path}@${rate}@${sound}`;
   if (cache.has(key)) return cache.get(key);
-  const wav = readWav(recording.path);
-  let x = wav.channels.map((ch) => resample(ch, wav.rate, rate));
+  let x = readAtRate(recording.path, rate);
 
   let level = envelope(x, rate, 20);
   const top = level.reduce((a, v) => Math.max(a, v), 0);
@@ -83,4 +112,37 @@ export function loadRecording(recording, sound, rate) {
   const loaded = { midi: recording.midi, L: x[0].map((v) => v * gain), R: x[1].map((v) => v * gain), middle };
   cache.set(key, loaded);
   return loaded;
+}
+
+const lengths = new Map();
+
+/** How long a recording is, in seconds, read from the start of the file without decoding it. */
+export function secondsOf(file) {
+  if (lengths.has(file)) return lengths.get(file);
+  const head = Buffer.alloc(4096);
+  const fd = fs.openSync(file, 'r');
+  const got = fs.readSync(fd, head, 0, head.length, 0);
+  fs.closeSync(fd);
+  let seconds = null;
+  if (head.toString('latin1', 0, 4) === 'fLaC') {
+    // the stream information block comes first: 20 bits of rate, then 36 bits of sample count at byte 21
+    const rate = head.readUIntBE(18, 3) >> 4;
+    const samples = (head[21] & 0x0f) * 2 ** 32 + head.readUInt32BE(22);
+    if (samples) seconds = samples / rate;
+  } else if (head.toString('latin1', 0, 4) === 'RIFF') {
+    let bytesPerSecond = 0;
+    for (let p = 12; p + 8 <= got;) {
+      const id = head.toString('latin1', p, p + 4);
+      const size = head.readUInt32LE(p + 4);
+      if (id === 'fmt ') bytesPerSecond = head.readUInt32LE(p + 16);
+      if (id === 'data' && bytesPerSecond) seconds = size / bytesPerSecond;
+      p += 8 + size + (size & 1);
+    }
+  }
+  if (seconds === null) {
+    const audio = readAudio(file); // an unusual file: decode it to know
+    seconds = audio.channels[0].length / audio.rate;
+  }
+  lengths.set(file, seconds);
+  return seconds;
 }

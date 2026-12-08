@@ -16,9 +16,12 @@
 // Sounds are grouped in families, one file each (see sounds.js). A family file exports
 //   about   one line
 //   sounds  { name: { about, ring, note(n, ctx) } }
-//     ring          seconds computed after the note is let go
+//     ring          seconds computed after the note is let go: a number, or a function (note, options) of
+//                   the note and the track's options when it depends on them
 //     note(n, ctx)  one note: n = { f (Hz), midi, held (s), v, length (samples), ...the song's own note fields },
-//                   ctx = { rate, random() 0..1, normal() (mean 0, deviation 1), options (the track's) }
+//                   ctx = { rate, random() 0..1, normal() (mean 0, deviation 1), options (the track's),
+//                           start (the second at which beat 0 falls),
+//                           pan (the track's: it is applied after the sound, this is only to know it) }
 //                   returns a mono signal, or a stereo pair [left, right]
 //   or, for a sound that needs all its notes at once (several players, an amplifier, its own room):
 //     render(notes, ctx) -> [left, right]   with notes = [{ t (s), ...n }] and ctx.seconds
@@ -37,6 +40,11 @@ function codeOf(file) {
     const h = crypto.createHash('sha1');
     h.update(fs.readFileSync(new URL('./index.js', import.meta.url)));
     h.update(fs.readFileSync(new URL(`./${file}`, import.meta.url)));
+    // a family can keep more code in a folder of its own name
+    const folder = new URL(`./${file.replace(/\.js$/, '')}/`, import.meta.url);
+    if (fs.existsSync(folder)) {
+      for (const name of fs.readdirSync(folder).sort()) h.update(fs.readFileSync(new URL(name, folder)));
+    }
     hashes.set(file, h.digest('hex'));
   }
   return hashes.get(file);
@@ -53,7 +61,7 @@ export async function prepare(track, { rate = 48000 } = {}) {
     ),
   );
   const time = track.time || clock({ bpm: track.bpm }).time;
-  const ring = sound.ring ?? 1;
+  const ring = (n) => (typeof sound.ring === 'function' ? sound.ring(n, options) : (sound.ring ?? 1));
   const notes = write()
     .map(({ b, d = 1, m, v = 0.63, ...own }) => {
       const t = time(b);
@@ -62,14 +70,22 @@ export async function prepare(track, { rate = 48000 } = {}) {
     })
     .sort((a, b) => a.t - b.t);
   if (!notes.length) throw new Error(`track with sound "${track.sound}" has no notes`);
-  const seconds = Math.max(...notes.map((n) => n.t + n.held + ring)) + tail;
+  const seconds = Math.max(...notes.map((n) => n.t + n.held + ring(n))) + tail;
 
   const inputs = { code: codeOf(file), sound: track.sound, rate, seconds, gain, pan, seed, options, notes };
 
   function record() {
     const started = performance.now();
     const n = Math.ceil(seconds * rate);
-    const ctx = { rate, random: rng(seed), normal: gaussian(seed + 7919), options, seconds };
+    const ctx = {
+      rate,
+      random: rng(seed),
+      normal: gaussian(seed + 7919),
+      options,
+      seconds,
+      start: time(0),
+      pan,
+    };
     let L, R;
     if (sound.render) {
       [L, R] = sound.render(notes, ctx);
@@ -77,7 +93,7 @@ export async function prepare(track, { rate = 48000 } = {}) {
       L = new Float32Array(n);
       R = new Float32Array(n);
       for (const note of notes) {
-        const length = Math.floor((note.held + ring) * rate);
+        const length = Math.floor((note.held + ring(note)) * rate);
         const out = sound.note({ ...note, length }, ctx);
         const [l, r] = Array.isArray(out) ? out : [out, out];
         const at = Math.round(note.t * rate);

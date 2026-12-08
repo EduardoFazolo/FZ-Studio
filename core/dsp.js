@@ -316,3 +316,96 @@ export function readAt(x, positions) {
   }
   return y;
 }
+
+/** The modified Bessel function I0 (the Kaiser window is made from it). */
+function besselI0(x) {
+  let sum = 1,
+    term = 1;
+  for (let k = 1; k < 500; k++) {
+    term *= (x / (2 * k)) ** 2;
+    sum += term;
+    if (term < sum * 1e-17) break;
+  }
+  return sum;
+}
+
+/**
+ * Change the sample rate by the whole-number ratio up / down: `up - 1` zeros are put between the samples, the
+ * result is low-passed (a sinc under a Kaiser window, beta 5, ten cycles of the lower rate each side) and
+ * every `down`-th sample is kept. Returns ceil(length * up / down) samples (Float64Array).
+ * Gives what scipy.signal.resample_poly(x, up, down) gives.
+ */
+export function resamplePoly(x, up, down) {
+  const gcd = (a, b) => (b ? gcd(b, a % b) : a);
+  const g = gcd(up, down);
+  up /= g;
+  down /= g;
+  if (up === 1 && down === 1) return Float64Array.from(x);
+  const most = Math.max(up, down);
+  const half = 10 * most;
+  const taps = new Float64Array(2 * half + 1);
+  let sum = 0;
+  for (let j = 0; j <= 2 * half; j++) {
+    const m = j - half;
+    const t = m / most;
+    const sinc = m === 0 ? 1 : Math.sin(Math.PI * t) / (Math.PI * t);
+    const window = besselI0(5 * Math.sqrt(1 - (m / half) ** 2)) / besselI0(5);
+    taps[j] = (sinc / most) * window;
+    sum += taps[j];
+  }
+  for (let j = 0; j <= 2 * half; j++) taps[j] *= up / sum;
+  const n = Math.ceil((x.length * up) / down);
+  const y = new Float64Array(n);
+  for (let m = 0; m < n; m++) {
+    // input sample i sits at position i * up of the higher rate, output sample m at m * down
+    const centre = m * down;
+    const first = Math.max(0, Math.ceil((centre - half) / up));
+    const last = Math.min(x.length - 1, Math.floor((centre + half) / up));
+    let v = 0;
+    for (let i = first; i <= last; i++) v += x[i] * taps[centre - i * up + half];
+    y[m] = v;
+  }
+  return y;
+}
+
+/**
+ * The signal with every frequency turned a quarter of a cycle (90 degrees) later: a sine comes back as
+ * minus its cosine. This is the imaginary part of the analytic signal (scipy.signal.hilbert(x).imag).
+ * Mixed with the signal itself it turns the phase by any angle without changing the level of any frequency.
+ */
+export function quarterTurn(x) {
+  const n = x.length;
+  const size = nextPow2(2 * n); // room after the end, so the end does not leak into the start
+  const re = new Float64Array(size);
+  const im = new Float64Array(size);
+  re.set(x);
+  fft(re, im);
+  // keep the positive frequencies (doubled) and drop the negative ones
+  for (let k = 1; k < size / 2; k++) {
+    re[k] *= 2;
+    im[k] *= 2;
+  }
+  for (let k = size / 2 + 1; k < size; k++) {
+    re[k] = 0;
+    im[k] = 0;
+  }
+  fft(re, im, true);
+  return im.slice(0, n);
+}
+
+/**
+ * Height of a drawn curve at `t`. The curve is a list of points [[t, height], ...] in rising order of t,
+ * joined by straight lines; before the first point and after the last it stays at their heights
+ * (as numpy.interp).
+ */
+export function curveAt(points, t) {
+  if (t <= points[0][0]) return points[0][1];
+  for (let k = 1; k < points.length; k++) {
+    if (t <= points[k][0]) {
+      const [t0, h0] = points[k - 1];
+      const [t1, h1] = points[k];
+      return h0 + ((h1 - h0) * (t - t0)) / (t1 - t0);
+    }
+  }
+  return points[points.length - 1][1];
+}

@@ -8,19 +8,24 @@ listening to a rendered song track by track.
 
 ## What is in it
 
-**Two kinds of instrument, kept apart:**
+**Three kinds of instrument, kept apart:**
 
-| Kind    | Instrument | Where the sound comes from                                                                                                                                       |
-| ------- | ---------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| physics | `guitar`   | Computed from a model of a classical guitar: strings, frets, the player's hands, the wooden top, the air inside, a room and microphones. No recordings are used. |
-| sampled | `sampler`  | Recordings of real players (strings, winds, brass, piano, harp, organ, percussion: 42 sounds), re-pitched and held to fit the notes.                             |
+| Kind    | Instrument | Where the sound comes from                                                                                                                                                                                                                                 |
+| ------- | ---------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| physics | `guitar`   | Computed from a model of a classical guitar: strings, frets, the player's hands, the wooden top, the air inside, a room and microphones. No recordings are used.                                                                                           |
+| sampled | `sampler`  | Recordings of real players (57 sounds: strings, winds, brass, piano, harp, organ, percussion, a drum kit, an electric bass, a jazz guitar), re-pitched and held to fit the notes.                                                                          |
+| synth   | `synth`    | Simple formulas: sine waves, noise, filters (87 sounds in five families: a band and orchestra, soft loop sounds, console role-playing-game sounds, console start-up sounds, electronic dance sounds). Not a model of a real instrument, and no recordings. |
 
-"No samples" is true of the physics guitar only. The sampled instrument is exactly what its name says:
-it plays recordings.
+"No samples" is true of the physics guitar and of the synth sounds. Only the guitar is physics: a
+synth "piano" is a formula that sounds piano-like, not a model of a piano. The sampled instrument is
+exactly what its name says: it plays recordings.
 
-**Effects** are a third, separate thing. They are applied when the mix is made, to any track of
-either kind or to the whole mix: `echo`, `room`, `breathe`, `haze`, `tv`, `glue`. No effect is ever
+**Effects** are a fourth, separate thing. They are applied when the mix is made, to any track of any
+kind or to the whole mix: rooms and halls, echo, tape and television wear, a console sound chip,
+equaliser, compressor, limiter and more (the list is in [AGENTS.md](AGENTS.md)). No effect is ever
 applied unless the song asks for it.
+
+A song can also be a **loop** (its end runs into its start with no seam) and can change tempo.
 
 Not in it: no voice or speech generation, and no AI music generation.
 
@@ -121,6 +126,11 @@ export const tracks = {
     sound: 'cellos',
     notes: () => [{ b: 0, d: 4, m: 'A2' }], // held for 4 beats
   },
+  box: {
+    instrument: 'synth', // computed from a formula
+    sound: 'rpg.box', // a music box
+    notes: () => [{ b: 2, d: 1, m: 'E5' }],
+  },
 };
 
 export const mix = {
@@ -140,8 +150,12 @@ fz render <file.mid | .musicxml>  play one track of a score on the physics guita
 fz mix <song> --fader t=dB ...    redo only the mix
 fz debug [<song>]                 the song debugger (local web page)
 fz score <file>                   list the tracks of a MIDI / MusicXML file
-fz samples                        list the sampled sounds and which are fetched
-fz samples fetch [<sound> ...]    download recordings (all sounds: 441 files, 736 MB)
+fz render <file.mid> --synth rpg  play every track of a MIDI file on the synth sounds of one family
+fz samples                        list the sampled sounds, their library and licence, and which are fetched
+fz samples fetch [<sound> ...]    download recordings (all sounds: about 1950 files, 1.4 GB)
+fz sounds                         list the synth sounds
+fz compare <a.wav> <ref.wav>      measure a render next to a reference (tone balance, range, stereo)
+fz continue <in.mid> ...          grow a loop longer from its own melody (a seeded rule, not AI)
 fz validate                       check the physics guitar against published measurements
 ```
 
@@ -155,7 +169,9 @@ bin/fz.mjs                the command line
 core/                     rendering, tracks and mixing, WAV files, signal processing, score files
 instruments/physics/      instruments computed from a model (guitar)
 instruments/sampled/      the instrument that plays recordings, and its downloader
-effects/                  echo, room, breathe, haze, tv, glue
+instruments/synth/        the instrument that computes sounds from formulas, one file per family
+effects/                  one file per effect
+tools/                    compare two renders, continue a loop
 debugger/                 the song debugger: data export, page, local server
 songs/                    example songs
 examples/                 one more song, using four instruments
@@ -179,11 +195,14 @@ out/                      rendered audio (ignored by git)
 
 ## The sampled sounds
 
-All recordings are from [VSCO 2 Community Edition](https://github.com/sgossner/VSCO-2-CE) by Versilian
-Studios, released under CC0 1.0 (public domain). They are downloaded from that project's own
-repository by `fz samples fetch`; none are included here and none should ever be committed.
-Each sound has one recorded loudness, a note every few semitones (the notes between are re-pitched
-from the nearest one), and no added vibrato or reverb.
+The recordings come from five libraries, all released under CC0 1.0 (public domain) by their makers:
+[VSCO 2 Community Edition](https://github.com/sgossner/VSCO-2-CE) and
+[VCSL](https://github.com/sgossner/VCSL) by Versilian Studios,
+[Virtuosity Drums](https://github.com/sfzinstruments/virtuosity_drums) by Versilian Studios and
+Karoryfer Samples, and the finger bass and jazz electric guitar of
+[FreePats](https://freepats.zenvoid.org). `fz samples` shows which library each sound is from.
+They are downloaded from each project's own site by `fz samples fetch`; none are included here and
+none should ever be committed. Nothing is added to a recording unless the song asks for it.
 
 More sounds can come from other libraries with a licence that allows it.
 [skills/samples/SKILL.md](skills/samples/SKILL.md) is the method: where to look, how to check the
