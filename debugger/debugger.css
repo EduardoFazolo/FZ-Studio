@@ -1,0 +1,224 @@
+body {
+  font: 15px system-ui;
+  margin: 0;
+  padding: 16px;
+  background: #111;
+  color: #ddd;
+}
+h1 {
+  margin: 0 0 6px;
+  font-size: 22px;
+}
+p.help {
+  color: #aaa;
+  margin: 4px 0;
+  max-width: 900px;
+}
+a {
+  color: #d9a441;
+}
+#songs li {
+  margin: 6px 0;
+}
+
+/* the row of controls */
+.bar {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+  align-items: center;
+  margin: 10px 0;
+}
+button {
+  background: #222;
+  color: #ddd;
+  border: 1px solid #444;
+  border-radius: 6px;
+  padding: 5px 9px;
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+button.on {
+  background: #d9a441;
+  color: #111;
+  border-color: #d9a441;
+}
+button.mute.on {
+  background: #a44;
+  border-color: #a44;
+  color: #fff;
+}
+#play {
+  min-width: 70px;
+}
+#now {
+  font-variant-numeric: tabular-nums;
+  color: #d9a441;
+  min-width: 110px;
+}
+label {
+  font-size: 13px;
+  color: #aaa;
+}
+#levels {
+  font:
+    12px ui-monospace,
+    monospace;
+  background: #1a1a1a;
+  color: #ddd;
+  border: 1px solid #444;
+  border-radius: 6px;
+  padding: 5px 8px;
+  flex: 1 1 320px;
+  min-width: 200px;
+}
+
+/* left: the track names and their controls. right: the timeline, which scrolls sideways */
+.row {
+  display: flex;
+}
+.names {
+  flex: 0 0 250px;
+}
+.names > div {
+  height: 56px;
+  border-top: 1px solid #333;
+  font-size: 12px;
+  color: #bbb;
+  padding: 4px 6px 0 0;
+  box-sizing: border-box;
+  display: flex;
+  gap: 4px;
+  align-items: flex-start;
+}
+.names > div span.name {
+  flex: 1;
+}
+.names > div span.kind {
+  color: #777;
+}
+.names > div button {
+  padding: 1px 6px;
+  font-size: 11px;
+}
+.names > div.part {
+  flex-wrap: wrap;
+  row-gap: 2px;
+  align-content: flex-start;
+}
+.part input[type='range'] {
+  flex: 1 1 130px;
+  min-width: 0;
+  height: 14px;
+  margin: 0;
+}
+.part .db {
+  flex: 0 0 46px;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  color: #d9a441;
+}
+.names .ruler-name {
+  height: 22px;
+  border: 0;
+}
+.names .loudness-name {
+  height: 40px;
+}
+.timeline {
+  flex: 1;
+  overflow-x: auto;
+  position: relative;
+}
+.inner {
+  position: relative;
+}
+.ruler {
+  position: relative;
+  height: 22px;
+  color: #777;
+  font-size: 11px;
+  cursor: pointer;
+}
+.ruler span {
+  position: absolute;
+  border-left: 1px solid #333;
+  padding-left: 3px;
+  top: 0;
+  height: 22px;
+}
+canvas.loudness {
+  display: block;
+  cursor: pointer;
+}
+.lane {
+  position: relative;
+  height: 56px;
+  border-top: 1px solid #333;
+}
+.lane.off {
+  opacity: 0.3;
+}
+.lane canvas {
+  position: absolute;
+  left: 0;
+  top: 0;
+}
+.lane .none {
+  position: absolute;
+  left: 8px;
+  top: 20px;
+  font-size: 11px;
+  color: #777;
+}
+.note {
+  position: absolute;
+  height: 16px;
+  border-left: 2px solid #6a8;
+  background: #1d2a22;
+  padding: 0 3px;
+  box-sizing: border-box;
+  overflow: hidden;
+  white-space: nowrap;
+  cursor: pointer;
+  font-size: 11px;
+  line-height: 16px;
+  color: #cdd;
+}
+.note.hit {
+  border-color: #a86;
+  background: #2a221d;
+}
+.note.now {
+  background: #d9a441;
+  border-color: #d9a441;
+  color: #111;
+}
+.section {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  border-left: 2px solid #6a8;
+  pointer-events: none;
+  z-index: 3;
+}
+.section b {
+  position: absolute;
+  top: 2px;
+  left: 4px;
+  font-size: 11px;
+  color: #6a8;
+  white-space: nowrap;
+  background: #111;
+  padding: 0 3px;
+}
+#cursor {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 2px;
+  background: #d9a441;
+  pointer-events: none;
+  z-index: 5;
+}

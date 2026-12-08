@@ -1,0 +1,10 @@
+node_modules/
+# rendered audio and the debugger's data
+out/
+# downloaded recordings for the sampled instrument: never commit sample audio
+samples/
+# anything rendered next to a song by mistake
+*.wav
+*.mp3
+*.flac
+.DS_Store
