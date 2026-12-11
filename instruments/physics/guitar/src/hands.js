@@ -94,6 +94,7 @@ const TIP = 0.003; // half-width of a fingertip across the strings (m)
 const PULL = 0.006; // how far a fingertip that came down on a string can pull it aside before it rolls off (m)
 const HOVER = 0.004; // how high a touch finger floats over the strings between touches (m)
 const GUIDE_LEAD = 0.03; // s the guide finger eases off before the hand starts a shift
+const LIFT_OVERLAP = 0.5; // a finger starts travelling this far through its lift: it is moving on while it comes off the string
 const SPEAK = 0.03; // s a held note sounds after its pluck before a shift may lift its finger
 export class Hands {
   constructor(g, opts = {}) {
@@ -938,6 +939,7 @@ export class Hands {
             ...leave.map((b) => liftOpt[b.s] ?? (arrive[0] && arrive[0].r && arrive[0].r.o.lift) ?? 0.03),
           )
         : 0;
+      const offAfter = liftDur * LIFT_OVERLAP; // when the finger is free to travel
       const fly =
         tgt && !roll
           ? Math.max(moveTime(dist(F.p, tgt), LIMITS.finger), shift ? moveTime(Dshift, LIMITS.arm) : 0)
@@ -947,22 +949,23 @@ export class Hands {
       let start =
         explicit && !shift
           ? Math.max(T, now)
-          : Math.max(T - Math.max(fly, shift ? moveTime(Dshift, LIMITS.arm) : 0) - liftDur, F.tFree, now);
+          : Math.max(T - Math.max(fly, shift ? moveTime(Dshift, LIMITS.arm) : 0) - offAfter, F.tFree, now);
       // ...but never before the note it holds has been plucked and spoken: a player plucks, then shifts (and lands a bit late).
       // (capped so the new notes are still stopped before their own plucks: the right hand is planned first, its times are known)
       if (leave.length) {
-        let wait = Math.max(...leave.map((b) => this._spoke(b.s, T) + SPEAK));
+        // (a pluck within 10 ms of the new grip was played for the new grip)
+        let wait = Math.max(...leave.map((b) => this._spoke(b.s, T - 0.01) + SPEAK));
         for (const a of arrive)
           wait = Math.min(
             wait,
             this._next(a.s, T - 0.05) -
               0.008 -
               Math.max(fly, shift ? moveTime(Dshift, LIMITS.arm) : 0) -
-              liftDur,
+              offAfter,
           );
         start = Math.max(start, wait);
       }
-      plans.push({ j, F, leave, arrive, tgt, liftDur, fly, start, roll });
+      plans.push({ j, F, leave, arrive, tgt, liftDur, offAfter, fly, start, roll });
     }
     // a guide finger: in a change of position one finger does not lift. It eases off to a light touch, rides along its
     // string with the hand and is lifted (or pressed again) at the other end. On a wound string that is the squeak.
@@ -999,7 +1002,7 @@ export class Hands {
     let th = -Infinity;
     if (pivot) this.lh.go(handP, T, { earliest: now, comfort: 1.3 }); // the hand eases over while the fingertips stay put
     if (shift) {
-      const off = Math.max(now, ...plans.filter((p) => p.leave.length).map((p) => p.start + p.liftDur));
+      const off = Math.max(now, ...plans.filter((p) => p.leave.length).map((p) => p.start + p.offAfter));
       th = this.lh.go(handP, T, { earliest: off === -Infinity ? now : off, comfort: 1.3 });
     }
     if (guide) {
@@ -1026,12 +1029,12 @@ export class Hands {
     }
     for (const p of plans) {
       if (!p.arrive.length) {
-        p.F.busy(p.free ?? p.start + p.liftDur);
+        p.F.busy(p.free ?? p.start + p.offAfter);
         continue;
       }
       const ta = p.roll
         ? Math.max(T, now)
-        : p.F.go(p.tgt, Math.max(T, th), { earliest: p.free ?? p.start + p.liftDur, comfort: 1.2 });
+        : p.F.go(p.tgt, Math.max(T, th), { earliest: p.free ?? p.start + p.offAfter, comfort: 1.2 });
       for (const a of p.arrive) {
         const o = { ...(a.r ? a.r.o : {}) };
         if ((want.get(a.s) || []).length > 1) o.keep = true;

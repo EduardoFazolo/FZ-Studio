@@ -6,6 +6,8 @@ import { TransformControls } from 'three/examples/jsm/controls/TransformControls
 import { Line2 } from 'three/examples/jsm/lines/Line2.js';
 import { LineGeometry } from 'three/examples/jsm/lines/LineGeometry.js';
 import { LineMaterial } from 'three/examples/jsm/lines/LineMaterial.js';
+import { buildStudioScene } from './scene.js';
+import { createGuitarHands } from './hands3d.js';
 import { SCALE, STRINGS, NFRETS, fretX } from '../src/engine.js';
 import {
   ROOM,
@@ -31,124 +33,29 @@ const NUT_X = body.x_saddle - SCALE,
 
 // ---------------------------------------------------------------- scene
 const canvas = $('view');
-const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
 renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
 const scene = new THREE.Scene();
-scene.background = new THREE.Color(0x14110f);
 const camera = new THREE.PerspectiveCamera(48, 1, 0.02, 30);
 const holeW = toWorld([body.air.x_hole, 0, 0]);
 camera.position.set(2.95, 1.22, 2.35);
-scene.add(new THREE.HemisphereLight(0xfff1dc, 0x2a2018, 1.15));
-const key = new THREE.DirectionalLight(0xfff0d8, 1.6);
-key.position.set(3.4, 2.6, 3.6);
-scene.add(key);
-const lamp = new THREE.PointLight(0xffc98a, 6, 6);
-lamp.position.set(1.2, 2.3, 2.6);
-scene.add(lamp);
 
-{
-  // the room: 5 x 2.8 x 4 m, seen from inside
-  const [Lx, Ly, Lz] = ROOM.size,
-    wall = (c) => new THREE.MeshStandardMaterial({ color: c, side: THREE.BackSide, roughness: 0.95 });
-  const box = new THREE.Mesh(new THREE.BoxGeometry(Lx, Ly, Lz), [
-    wall(0x57504a),
-    wall(0x57504a),
-    wall(0x3b3632),
-    wall(0x6b4a2e),
-    wall(0x4d4742),
-    wall(0x5a4a44),
-  ]);
-  box.position.set(Lx / 2, Ly / 2, Lz / 2);
-  scene.add(box);
-  const fabric = new THREE.MeshStandardMaterial({ color: 0x2c3a3d, roughness: 1 });
-  const panel = (w, h, x, y, z, ry) => {
-    const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, 0.1), fabric);
-    m.position.set(x, y, z);
-    m.rotation.y = ry;
-    scene.add(m);
-  };
-  for (const z of [0.8, 2.0, 3.2]) {
-    panel(0.9, 1.5, 0.05, 1.35, z, Math.PI / 2);
-    panel(0.9, 1.5, Lx - 0.05, 1.35, z, Math.PI / 2);
-  }
-  for (const x of [1.0, 2.5, 4.0]) panel(1.0, 1.5, x, 1.35, Lz - 0.05, 0);
-  const curtain = new THREE.Mesh(
-    new THREE.BoxGeometry(2.6, 2.3, 0.06),
-    new THREE.MeshStandardMaterial({ color: 0x5b2f2a, roughness: 1 }),
-  );
-  curtain.position.set(2.5, 1.3, 0.04);
-  scene.add(curtain);
-  const rug = new THREE.Mesh(
-    new THREE.CircleGeometry(1.25, 48),
-    new THREE.MeshStandardMaterial({ color: 0x6d2f2b, roughness: 1 }),
-  );
-  rug.rotation.x = -Math.PI / 2;
-  rug.position.set(2.3, 0.004, 1.5);
-  scene.add(rug);
-  const stool = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.17, 0.17, 0.5, 24),
-    new THREE.MeshStandardMaterial({ color: 0x1c1917, roughness: 0.8 }),
-  );
-  stool.position.set(2.3, 0.25, 1.02);
-  scene.add(stool);
-}
-
-// ---------------------------------------------------------------- the guitar (built in its own coordinates)
-const guitar = new THREE.Group();
-guitar.matrixAutoUpdate = false;
-guitar.matrix
-  .makeBasis(
-    new THREE.Vector3(...GUITAR.ex),
-    new THREE.Vector3(...GUITAR.ey),
-    new THREE.Vector3(...GUITAR.ez),
-  )
-  .setPosition(...GUITAR.origin);
-scene.add(guitar);
-const mat = (c, r = 0.6, o = {}) => new THREE.MeshStandardMaterial({ color: c, roughness: r, ...o });
-const boxAt = (w, h, d, x, y, z, m) => {
-  const b = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m);
-  b.position.set(x, y, z);
-  guitar.add(b);
-  return b;
-};
-{
-  const ox = body.outline.x,
-    hw = body.outline.hw,
-    shape = new THREE.Shape();
-  shape.moveTo(ox[0], 0);
-  for (let i = 0; i < ox.length; i++) shape.lineTo(ox[i], hw[i]);
-  for (let i = ox.length - 1; i >= 0; i--) shape.lineTo(ox[i], -hw[i]);
-  const hole = new THREE.Path();
-  hole.absarc(body.air.x_hole, 0, body.air.r_hole, 0, Math.PI * 2, true);
-  shape.holes.push(hole);
-  const box = new THREE.Mesh(
-    new THREE.ExtrudeGeometry(shape, { depth: 0.095, bevelEnabled: false, curveSegments: 48 }),
-    [mat(0xd8a868, 0.55), mat(0x5a2f1c, 0.5, { side: THREE.DoubleSide })],
-  );
-  box.position.z = -0.095;
-  guitar.add(box);
-  const ring = new THREE.Mesh(
-    new THREE.RingGeometry(body.air.r_hole, body.air.r_hole + 0.012, 64),
-    mat(0x3a2415, 0.6),
-  );
-  ring.position.set(body.air.x_hole, 0, 0.0004);
-  guitar.add(ring);
-  boxAt(0.028, 0.18, 0.008, body.x_saddle, 0, 0.004, mat(0x2b1a12, 0.5));
-  boxAt(0.003, 0.082, 0.004, body.x_saddle, 0, 0.0098, mat(0xf0e6d2, 0.4));
-  boxAt(0.345, 0.05, 0.02, NUT_X + 0.345 / 2 - 0.02, 0, -0.011, mat(0x6e4126, 0.5));
-  const fbLen = fretX(NFRETS) + 0.012;
-  boxAt(fbLen, 0.058, 0.006, NUT_X + fbLen / 2, 0, 0.003, mat(0x1d1512, 0.6));
-  for (let f = 1; f <= NFRETS; f++)
-    boxAt(0.0022, 0.058, 0.0012, NUT_X + fretX(f), 0, 0.0064, mat(0xc9c2b4, 0.3, { metalness: 0.8 }));
-  for (const f of [5, 7, 9, 12]) {
-    const d = new THREE.Mesh(new THREE.CircleGeometry(0.003, 16), mat(0xe9dfca));
-    d.position.set(NUT_X + (fretX(f) + fretX(f - 1)) / 2, 0, 0.0062);
-    guitar.add(d);
-  }
-  boxAt(0.005, 0.052, 0.004, NUT_X - 0.0025, 0, 0.0075, mat(0xf0e6d2, 0.4));
-  const head = boxAt(0.17, 0.072, 0.016, NUT_X - 0.09, 0, -0.012, mat(0x5a2f1c, 0.5));
-  head.rotation.y = 0.2;
-}
+const mics = defaultMics();
+const { guitar, micObjs, placeMic, updateLighting } = await buildStudioScene({
+  renderer,
+  scene,
+  body,
+  NUT_X,
+  SCALE,
+  NFRETS,
+  fretX,
+  ROOM,
+  GUITAR,
+  mics,
+  holeW,
+});
+const mat = (c, r = 0.6, o = {}) =>
+  new THREE.MeshStandardMaterial({ color: c, roughness: r, dithering: true, ...o });
 // strings
 const strPos = STRINGS.map((_, s) => ({
   nut: [NUT_X, (s - 2.5) * 0.0086, 0.0086],
@@ -157,19 +64,27 @@ const strPos = STRINGS.map((_, s) => ({
 const restAt = (s, t) => strPos[s].nut.map((v, i) => v + (strPos[s].sad[i] - v) * t);
 const strLines = STRINGS.map((_, s) => {
   const g = new LineGeometry(),
-    p = [];
-  for (let i = 0; i < PTS; i++) p.push(...restAt(s, i / (PTS - 1)));
+    p = [],
+    rest = new Float32Array(PTS * 3);
+  for (let i = 0; i < PTS; i++) {
+    const r = restAt(s, i / (PTS - 1));
+    p.push(r[0], r[1], r[2]);
+    rest[3 * i] = r[0];
+    rest[3 * i + 1] = r[1];
+    rest[3 * i + 2] = r[2];
+  }
   g.setPositions(p);
   const m = new LineMaterial({
-    color: s < 3 ? 0xf2ead8 : 0xd9a55a,
+    color: s < 3 ? 0xf5efe2 : 0xdba85c,
     linewidth: 1.6 + s * 0.35,
     worldUnits: false,
   });
   const l = new Line2(g, m);
   l.frustumCulled = false;
   guitar.add(l);
-  return { g, m, slow: new Float32Array(PTS * 2) };
+  return { g, m, rest, slow: new Float32Array(PTS * 2) };
 });
+const strScratch = new Float32Array(PTS * 3);
 // the vibrating top, drawn from the real mode shapes
 const V = body.viz,
   plate = (() => {
@@ -205,94 +120,22 @@ const V = body.viz,
         toneMapped: false,
       }),
     );
+    mesh.visible = false;
     guitar.add(mesh);
     const shapes = V.shapes.map((sh) => {
       const a = new Float32Array(n);
       for (let k = 0; k < idx.length; k++) if (idx[k] >= 0) a[idx[k]] = sh[k];
       return a;
     });
-    return { g, n, shapes, w: new Float32Array(n) };
+    return { g, mesh, n, shapes, w: new Float32Array(n) };
   })();
-// fingertips
-const tips = [];
-for (let i = 0; i < 12; i++) {
-  const m = new THREE.Mesh(new THREE.SphereGeometry(0.0065, 16, 12), mat(0xe9b08c, 0.7));
-  m.visible = false;
-  guitar.add(m);
-  tips.push(m);
-}
-
-// the player's hands as the planner has them (src/hands.js): they travel, they never jump
-const dot = (r, c, o = 0.9) => {
-  const m = new THREE.Mesh(
-    new THREE.SphereGeometry(r, 14, 10),
-    mat(c, 0.7, { transparent: true, opacity: o }),
-  );
-  m.visible = false;
-  guitar.add(m);
-  return m;
-};
-const handDots = {
-  rf: { p: dot(0.008, 0xd9966b), i: dot(0.006, 0xe9b08c), m: dot(0.006, 0xe9b08c), a: dot(0.006, 0xe9b08c) },
-  heel: dot(0.02, 0xd9966b, 0.55),
-  lf: [0, 1, 2, 3].map(() => dot(0.0055, 0xcfa184, 0.6)),
-};
-handDots.heel.scale.set(1, 1.3, 0.45);
+// Articulated 3D hands built with hands-engine/handlib.py proportions & 16-bone skeleton per hand
+const guitarHands = createGuitarHands(guitar, { nutX: NUT_X, scale: SCALE });
 const tapRing = new THREE.Mesh(
   new THREE.RingGeometry(0.012, 0.016, 32),
   new THREE.MeshBasicMaterial({ color: 0xffd9a0, transparent: true, opacity: 0, depthWrite: false }),
 );
 guitar.add(tapRing);
-
-// ---------------------------------------------------------------- microphones
-const mics = defaultMics();
-const micObjs = mics.map((M) => {
-  const g = new THREE.Group(),
-    bodyM = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.011, 0.011, 0.11, 16),
-      mat(0x9aa0a6, 0.35, { metalness: 0.8 }),
-    );
-  bodyM.position.y = -0.055;
-  const head = new THREE.Mesh(
-    new THREE.SphereGeometry(0.014, 16, 12),
-    mat(0x30343a, 0.5, { metalness: 0.6 }),
-  );
-  g.add(bodyM, head);
-  const hit = new THREE.Mesh(
-    new THREE.SphereGeometry(0.06, 8, 6),
-    new THREE.MeshBasicMaterial({ visible: false }),
-  );
-  g.add(hit);
-  hit.userData.mic = M;
-  scene.add(g);
-  const stand = new THREE.Line(
-    new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(), new THREE.Vector3()]),
-    new THREE.LineBasicMaterial({ color: 0x777066 }),
-  );
-  scene.add(stand);
-  const c = document.createElement('canvas');
-  c.width = 192;
-  c.height = 48;
-  const x = c.getContext('2d');
-  x.font = '600 26px system-ui';
-  x.fillStyle = '#efe6d8';
-  x.textAlign = 'center';
-  x.fillText(M.name, 96, 32);
-  const label = new THREE.Sprite(
-    new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(c), depthTest: false, transparent: true }),
-  );
-  label.scale.set(0.24, 0.06, 1);
-  scene.add(label);
-  return { M, g, hit, stand, label };
-});
-function placeMic(o) {
-  const { M, g } = o;
-  g.position.set(...M.pos);
-  g.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), new THREE.Vector3(...M.axis));
-  o.stand.geometry.setFromPoints([new THREE.Vector3(...M.pos), new THREE.Vector3(M.pos[0], 0, M.pos[2])]);
-  o.label.position.set(M.pos[0], M.pos[1] + 0.09, M.pos[2]);
-}
-micObjs.forEach(placeMic);
 
 // ---------------------------------------------------------------- pointer: play the guitar, or grab a microphone
 const ray = new THREE.Raycaster(),
@@ -1032,79 +875,79 @@ addEventListener('resize', resize);
   setLayout(q ? q === '1' : on);
 }
 let statAt = 0;
+let lastFrameAt = performance.now();
+let smoothDt = 8.33;
+let smoothRenderMs = 1.0;
+window.__lab = { camera, orbit, guitar, guitarHands, micObjs, mics }; // for filming and checks from the browser's console
+const labPerf = (window.__labPerf = { fps: 120, renderMs: 1.0, drawCalls: 0, triangles: 0 });
 function frame(now) {
   requestAnimationFrame(frame);
+  const t0 = performance.now();
+  const dt = Math.max(0.5, Math.min(100, now - lastFrameAt));
+  lastFrameAt = now;
+  smoothDt += (dt - smoothDt) * 0.1;
+
   orbit.update();
+  let plateRms = 0;
   if (state) {
     const exS = +$('exS').value,
       exP = +$('exP').value;
-    state.strings.forEach((st, s) => {
-      const L = strLines[s],
+    for (let s = 0; s < state.strings.length; s++) {
+      const st = state.strings[s],
+        L = strLines[s],
         arr = L.g.attributes.instanceStart.data.array,
-        p = new Float32Array(PTS * 3);
+        rest = L.rest,
+        slow = L.slow,
+        p = strScratch;
       for (let i = 0; i < PTS; i++) {
-        const r = restAt(s, i / (PTS - 1)),
-          sy = (L.slow[2 * i] += 0.12 * (st.y[i] - L.slow[2 * i])),
-          sz = (L.slow[2 * i + 1] += 0.12 * (st.z[i] - L.slow[2 * i + 1]));
-        p[3 * i] = r[0];
-        p[3 * i + 1] = r[1] + sz + (st.z[i] - sz) * exS;
-        p[3 * i + 2] = Math.max(0.0068, r[2] + sy + (st.y[i] - sy) * exS);
+        const sy = (slow[2 * i] += 0.12 * (st.y[i] - slow[2 * i])),
+          sz = (slow[2 * i + 1] += 0.12 * (st.z[i] - slow[2 * i + 1]));
+        p[3 * i] = rest[3 * i];
+        p[3 * i + 1] = rest[3 * i + 1] + sz + (st.z[i] - sz) * exS;
+        p[3 * i + 2] = Math.max(0.0068, rest[3 * i + 2] + sy + (st.y[i] - sy) * exS);
       }
-      for (let i = 0; i < PTS - 1; i++) arr.set(p.subarray(3 * i, 3 * i + 6), 6 * i);
+      for (let i = 0; i < PTS - 1; i++) {
+        const o = 6 * i;
+        const j = 3 * i;
+        arr[o] = p[j];
+        arr[o + 1] = p[j + 1];
+        arr[o + 2] = p[j + 2];
+        arr[o + 3] = p[j + 3];
+        arr[o + 4] = p[j + 4];
+        arr[o + 5] = p[j + 5];
+      }
       L.g.attributes.instanceStart.data.needsUpdate = true;
-    });
+    }
     const w = plate.w.fill(0);
     for (let m = 0; m < state.q.length; m++) {
       const q = state.q[m],
         sh = plate.shapes[m];
       if (q !== 0) for (let v = 0; v < plate.n; v++) w[v] += q * sh[v];
     }
-    const pos = plate.g.attributes.position.array,
-      col = plate.g.attributes.color.array;
     let rms = 0;
-    for (let v = 0; v < plate.n; v++) {
-      const a = Math.min(1, Math.sqrt(Math.abs(w[v]) / 4e-6));
-      rms += w[v] * w[v];
-      pos[3 * v + 2] = 0.0009 + w[v] * exP;
-      if (w[v] > 0) {
-        col[3 * v] = a;
-        col[3 * v + 1] = 0.45 * a;
-        col[3 * v + 2] = 0.05 * a;
-      } else {
-        col[3 * v] = 0.05 * a;
-        col[3 * v + 1] = 0.4 * a;
-        col[3 * v + 2] = a;
+    for (let v = 0; v < plate.n; v++) rms += w[v] * w[v];
+    plateRms = Math.sqrt(rms / plate.n);
+    plate.mesh.visible = exP > 0;
+    if (exP > 0) {
+      const pos = plate.g.attributes.position.array,
+        col = plate.g.attributes.color.array;
+      for (let v = 0; v < plate.n; v++) {
+        const a = Math.min(1, Math.sqrt(Math.abs(w[v]) / 4e-6));
+        pos[3 * v + 2] = 0.0009 + w[v] * exP;
+        if (w[v] > 0) {
+          col[3 * v] = a;
+          col[3 * v + 1] = 0.45 * a;
+          col[3 * v + 2] = 0.05 * a;
+        } else {
+          col[3 * v] = 0.05 * a;
+          col[3 * v + 1] = 0.4 * a;
+          col[3 * v + 2] = a;
+        }
       }
+      plate.g.attributes.position.needsUpdate = true;
+      plate.g.attributes.color.needsUpdate = true;
     }
-    plate.g.attributes.position.needsUpdate = true;
-    plate.g.attributes.color.needsUpdate = true;
-    let k = 0;
-    state.fingers.forEach((fs, s) =>
-      fs.forEach(([x, p, touch]) => {
-        if (k >= tips.length || p < 0.05) return;
-        const t = tips[k++],
-          r = restAt(s, x / SCALE);
-        t.visible = true;
-        t.position.set(r[0], r[1], r[2] + 0.007 - 0.004 * p);
-        t.material.color.set(touch ? 0x9ad0ff : 0xe9b08c);
-      }),
-    );
-    for (; k < tips.length; k++) tips[k].visible = false;
-    if (state.hands) {
-      const P = state.hands;
-      for (const f of 'pima') {
-        const d = handDots.rf[f];
-        d.visible = true;
-        d.position.set(P.rf[f][0], P.rf[f][1], Math.max(0.004, P.rf[f][2]));
-      }
-      handDots.heel.visible = true;
-      handDots.heel.position.set(P.heel[0], P.heel[1], 0.009 + P.heel[2]);
-      P.lf.forEach((q, j) => {
-        const d = handDots.lf[j];
-        d.visible = true;
-        d.position.set(q[0], q[1], q[2] + 0.012);
-      });
-    }
+    if (state.hands) guitarHands.update(state.hands, state.fingers);
     if (tapRing.material.opacity > 0) tapRing.material.opacity = Math.max(0, tapRing.material.opacity - 0.04);
     if (now - statAt > 200) {
       statAt = now;
@@ -1118,9 +961,10 @@ function frame(now) {
       });
       const tmax = Math.max(...state.strings.map((st) => st.tfac));
       $('statText').innerHTML =
-        `Physics load: <b>${Math.round(state.load * 100)}%</b> of one core &nbsp;·&nbsp; time ${state.time.toFixed(1)} s<br>String swing (mm): ${amp.map((a) => (a * 1000).toFixed(2)).join(' &nbsp;')}<br>Top plate motion: <b>${(Math.sqrt(rms / plate.n) * 1e6).toFixed(2)} µm</b> &nbsp;·&nbsp; tension rise: ${((tmax - 1) * 100).toFixed(2)}%<br>Hands: ${state.late ? `the last late action arrived <b>${Math.round(state.late.by * 1000)} ms</b> after it was asked for (${state.late.what}: the hand had to travel)` : 'every action so far arrived on time'}<br>${buzz.length ? `<span style="color:var(--hot)">String hitting frets (buzz): ${buzz.join(', ')}</span>` : 'No string is touching a fret it should not.'}`;
+        `Physics load: <b>${Math.round(state.load * 100)}%</b> of one core &nbsp;·&nbsp; time ${state.time.toFixed(1)} s &nbsp;·&nbsp; <b>${Math.round(labPerf.fps)} fps</b> (${labPerf.renderMs.toFixed(1)} ms)<br>String swing (mm): ${amp.map((a) => (a * 1000).toFixed(2)).join(' &nbsp;')}<br>Top plate motion: <b>${(plateRms * 1e6).toFixed(2)} µm</b> &nbsp;·&nbsp; tension rise: ${((tmax - 1) * 100).toFixed(2)}%<br>Hands: ${state.late ? `the last late action arrived <b>${Math.round(state.late.by * 1000)} ms</b> after it was asked for (${state.late.what}: the hand had to travel)` : 'every action so far arrived on time'}<br>${buzz.length ? `<span style="color:var(--hot)">String hitting frets (buzz): ${buzz.join(', ')}</span>` : 'No string is touching a fret it should not.'}`;
     }
   }
+  updateLighting(now, plateRms);
   if (phone) updatePad();
   if (audio)
     strips.forEach((S) => {
@@ -1132,5 +976,11 @@ function frame(now) {
         Math.max(0, Math.min(100, ((20 * Math.log10(S.peak + 1e-6) + 60) / 60) * 100)) + '%';
     });
   renderer.render(scene, camera);
+  const rMs = performance.now() - t0;
+  smoothRenderMs += (rMs - smoothRenderMs) * 0.1;
+  labPerf.fps = 1000 / smoothDt;
+  labPerf.renderMs = smoothRenderMs;
+  labPerf.drawCalls = renderer.info.render.calls;
+  labPerf.triangles = renderer.info.render.triangles;
 }
 requestAnimationFrame(frame);

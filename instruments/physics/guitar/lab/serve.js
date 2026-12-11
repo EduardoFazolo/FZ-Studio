@@ -15,6 +15,8 @@ const TYPES = {
   '.mjs': 'text/javascript; charset=utf-8',
   '.json': 'application/json',
   '.wasm': 'application/wasm',
+  '.jpg': 'image/jpeg',
+  '.png': 'image/png',
 };
 // the only folders the page may read
 const OPEN = ['instruments/physics/guitar/', 'core/', 'effects/', 'songs/', 'examples/'];

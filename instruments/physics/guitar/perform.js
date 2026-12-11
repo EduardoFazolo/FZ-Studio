@@ -22,9 +22,9 @@ import { rng } from './src/util.js';
 import { LEAD_IN } from '../../../core/timing.js';
 
 const PRESS = 0.012;
-const LIFT = 0.03;
-const FRET_TIME = 0.02;
-const LAND = FRET_TIME + 0.01;
+const LIFT = 0.015;
+const FRET_TIME = 0.012;
+const LAND = FRET_TIME + 0.008;
 
 // which two fingers alternate on each string when notes repeat quickly
 const ALTERNATE = {
