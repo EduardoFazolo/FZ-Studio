@@ -19,7 +19,14 @@ const TYPES = {
   '.png': 'image/png',
 };
 // the only folders the page may read
-const OPEN = ['instruments/physics/guitar/', 'core/', 'effects/', 'songs/', 'examples/'];
+const OPEN = [
+  'instruments/physics/guitar/',
+  'instruments/physics/microphones/',
+  'core/',
+  'effects/',
+  'songs/',
+  'examples/',
+];
 
 /** Every guitar track of every song: [{ key, title, file, track }] */
 async function guitarTracks() {

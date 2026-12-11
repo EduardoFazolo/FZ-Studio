@@ -21,9 +21,11 @@ import {
   aimMic,
   PA_FULL_SCALE,
 } from '../src/studio.js';
+import { MIC_MODELS, resolveModel, patternAlpha } from '../../microphones/wasm.js';
 
 const workletUrl = new URL('./worklet.js', import.meta.url);
 const wasmUrl = new URL('../kernel/kernel.wasm', import.meta.url);
+const micsWasmUrl = new URL('../../microphones/mics.wasm', import.meta.url);
 const bodyUrl = new URL('../data/body.json', import.meta.url);
 
 const $ = (id) => document.getElementById(id);
@@ -294,7 +296,7 @@ tc.addEventListener('objectChange', () => {
   placeMic(o);
   if (performance.now() - micSendAt > 30) {
     micSendAt = performance.now();
-    send({ type: 'mics', mics: micsForEngine(mics) });
+    send({ type: 'mics', mics: micsForEngine(mics), micSpecs: micSpecsForWorklet() });
   }
   updateStripInfo(selected);
 });
@@ -697,16 +699,41 @@ function buildDesk() {
         ),
       );
     if (i !== null) {
+      const mSel = document.createElement('select');
+      mSel.title = 'Physical studio microphone model (Rust/WASM)';
+      mSel.innerHTML = Object.entries(MIC_MODELS)
+        .map(
+          ([k, info]) =>
+            `<option value="${k}" ${(mics[i].model || 'ideal') === k ? 'selected' : ''}>${info.name}</option>`,
+        )
+        .join('');
       const sel = document.createElement('select');
       sel.innerHTML = PATTERNS.map(
         ([n, a]) => `<option value="${a}" ${a === mics[i].a ? 'selected' : ''}>${n}</option>`,
       ).join('');
-      sel.onchange = () => {
-        mics[i].a = +sel.value;
-        send({ type: 'mics', mics: micsForEngine(mics) });
+      const syncModel = () => {
+        const key = mSel.value;
+        const info = resolveModel(key);
+        mics[i].model = key === 'ideal' ? undefined : key;
+        if (info.fixedPattern) {
+          mics[i].pattern = info.defaultPattern;
+          mics[i].a = patternAlpha(info.defaultPattern);
+          sel.value = String(mics[i].a);
+          sel.disabled = true;
+        } else {
+          mics[i].pattern = undefined;
+          sel.disabled = false;
+        }
+        send({ type: 'mics', mics: micsForEngine(mics), micSpecs: micSpecsForWorklet() });
         requestIR(i);
       };
-      el.append(sel);
+      mSel.onchange = syncModel;
+      sel.onchange = () => {
+        mics[i].a = +sel.value;
+        send({ type: 'mics', mics: micsForEngine(mics), micSpecs: micSpecsForWorklet() });
+        requestIR(i);
+      };
+      el.append(mSel, sel);
       el.addEventListener('pointerdown', (ev) => {
         if (!['INPUT', 'SELECT', 'BUTTON'].includes(ev.target.tagName)) selectMic(i);
       });
@@ -756,12 +783,29 @@ const refreshDesk = buildDesk();
 const irWorker = new Worker(new URL('./irworker.js', import.meta.url), { type: 'module' });
 let irSeq = 0;
 const irLatest = {};
+function micSpecsForWorklet() {
+  const srcW = toWorld(SOURCE_LOCAL);
+  return mics.map((M) => {
+    const dx = srcW[0] - M.pos[0],
+      dy = srcW[1] - M.pos[1],
+      dz = srcW[2] - M.pos[2];
+    const R = Math.max(0.03, Math.hypot(dx, dy, dz));
+    const incidence = (dx * M.axis[0] + dy * M.axis[1] + dz * M.axis[2]) / R;
+    return { model: M.model || 'ideal', pattern: M.pattern, a: M.a, incidence };
+  });
+}
 function requestIR(i) {
   if (!audio) return;
   irLatest[i] = ++irSeq;
   irWorker.postMessage({
     id: `${i}:${irSeq}`,
-    mic: { pos: mics[i].pos, axis: mics[i].axis, a: mics[i].a },
+    mic: {
+      pos: mics[i].pos,
+      axis: mics[i].axis,
+      a: mics[i].a,
+      model: mics[i].model,
+      pattern: mics[i].pattern,
+    },
     fs: audio.ctx.sampleRate,
   });
 }
@@ -777,14 +821,24 @@ async function start() {
   $('go').disabled = true;
   $('go').textContent = 'Building the instrument…';
   const ctx = new AudioContext({ sampleRate: 48000, latencyHint: 'interactive' });
-  const wasm = await (await fetch(wasmUrl)).arrayBuffer();
+  const [wasm, micsWasm] = await Promise.all([
+    fetch(wasmUrl).then((r) => r.arrayBuffer()),
+    fetch(micsWasmUrl).then((r) => r.arrayBuffer()),
+  ]);
+  irWorker.postMessage({ type: 'init', wasm: micsWasm.slice(0) });
   await ctx.audioWorklet.addModule(workletUrl);
   const nc = mics.length + 2;
   const node = new AudioWorkletNode(ctx, 'guitar-physics', {
     numberOfInputs: 0,
     numberOfOutputs: 1,
     outputChannelCount: [nc],
-    processorOptions: { body, wasm, mics: micsForEngine(mics) },
+    processorOptions: {
+      body,
+      wasm,
+      micsWasm,
+      mics: micsForEngine(mics),
+      micSpecs: micSpecsForWorklet(),
+    },
   });
   const split = ctx.createChannelSplitter(nc);
   node.connect(split);
