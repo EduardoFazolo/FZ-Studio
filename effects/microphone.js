@@ -5,7 +5,18 @@
 // Useful on sampled or synth tracks (or for re-miking in the mix) without recomputing any instrument.
 // Note: the physics guitar can also choose physical microphones directly via `track.mic` / `track.mics`,
 // which places them inside the 3D guitar + room simulation instead of after it.
-import { createMic } from '../instruments/physics/microphones/index.js';
+import {
+  createMicFromEngine,
+  getMicEngine,
+  initMicEngine,
+} from '../instruments/physics/microphones/wasm.js';
+
+// Browser-safe lazy Node loader: avoids static `node:fs` imports so songs importing `effects/index.js`
+// still load cleanly inside the browser AudioWorklet (`fz lab`).
+if (typeof process !== 'undefined' && process.versions?.node && !getMicEngine()) {
+  const { default: fs } = await import('node:fs');
+  initMicEngine(fs.readFileSync(new URL('../instruments/physics/microphones/mics.wasm', import.meta.url)));
+}
 
 const P_REF = 20e-6;
 
@@ -33,11 +44,13 @@ export function microphone({
     name: 'microphone',
     params: { model, pattern, angle, distance, spl, noise, seed },
     apply(stereo, rate) {
+      const engine = getMicEngine();
+      if (!engine) throw new Error('microphone effect: mics.wasm engine is not initialized');
       const paPerFs = P_REF * 10 ** (spl / 20);
       const invPa = 1 / paPerFs;
       const cosPsi = Math.cos((angle * Math.PI) / 180);
       return stereo.map((ch, c) => {
-        const mic = createMic(model, {
+        const mic = createMicFromEngine(engine, model, {
           rate,
           pattern: pattern ?? undefined,
           seed: seed * 131 + c + 1,
