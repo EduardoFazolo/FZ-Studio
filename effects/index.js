@@ -33,3 +33,4 @@ export { wideLows } from './wide_lows.js';
 export { softClip } from './soft_clip.js';
 export { fadeOut } from './fade_out.js';
 export { shapeTone, shapeLevel } from './shape.js';
+export { microphone } from './microphone.js';

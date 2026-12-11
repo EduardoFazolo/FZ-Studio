@@ -2,6 +2,7 @@
 // Room sound = image-source method (Allen & Berkley 1979) with per-band wall absorption,
 // air absorption (ISO 9613-1) and slightly randomised images (De Sena et al. 2015).
 import { fft, nextPow2, rng } from './util.js';
+import { micDirectivity } from '../../microphones/wasm.js';
 
 export const C_AIR = 344;
 // world axes: x across the room (5 m), y up (2.8 m), z along the room (4 m)
@@ -118,6 +119,19 @@ export function roomIR(mic, fs, seconds = 0.7, room = ROOM, rawBands = false) {
     Nz = Math.ceil(rmax / (2 * Lz)) + 1;
   const g = new Float64Array(nb),
     a = mic.a ?? 1;
+  const useModel = Boolean(mic.model && mic.model !== 'ideal');
+  // Pre-sample frequency-dependent Rust directivity D(f_b, cosPsi) on a 129-point grid over [-1, 1]
+  // (7 * 129 = 903 WASM calls instead of ~700,000 inside the image-source triple loop; < 0.01 dB interp error).
+  const LUT_N = 128;
+  const polLut = useModel
+    ? BANDS.map((f) => {
+        const tbl = new Float64Array(LUT_N + 1);
+        for (let k = 0; k <= LUT_N; k++) {
+          tbl[k] = micDirectivity(mic.model, f, -1 + (2 * k) / LUT_N, mic.pattern ?? a);
+        }
+        return tbl;
+      })
+    : null;
   const gx = new Float64Array(nb),
     gy = new Float64Array(nb);
   for (let qx = 0; qx < 2; qx++)
@@ -150,7 +164,10 @@ export function roomIR(mic, fs, seconds = 0.7, room = ROOM, rawBands = false) {
                 R = Math.hypot(dx, dy, dz);
               if (R > rmax) continue;
               const cosPsi = (dx * mic.axis[0] + dy * mic.axis[1] + dz * mic.axis[2]) / R,
-                pol = a + (1 - a) * cosPsi;
+                polScalar = a + (1 - a) * cosPsi;
+              const uLut = Math.max(0, Math.min(LUT_N - 1e-6, (cosPsi + 1) * 0.5 * LUT_N)),
+                kLut = uLut | 0,
+                fLut = uLut - kLut;
               const cz0 = Math.abs(nz - qz),
                 cz1 = Math.abs(nz),
                 t = (R / C_AIR) * fs,
@@ -158,6 +175,7 @@ export function roomIR(mic, fs, seconds = 0.7, room = ROOM, rawBands = false) {
                 fr = t - i0;
               if (i0 + 1 >= n) continue;
               for (let b = 0; b < nb; b++) {
+                const pol = polLut ? polLut[b][kLut] * (1 - fLut) + polLut[b][kLut + 1] * fLut : polScalar;
                 const amp =
                   ((gy[b] * Math.pow(beta[4][b], cz0) * Math.pow(beta[5][b], cz1) * pol) / R) *
                   Math.pow(10, (-AIR_DB_PER_M[b] * R) / 20);

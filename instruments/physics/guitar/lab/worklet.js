@@ -4,6 +4,7 @@
 import { Guitar } from '../src/engine.js';
 import { Hands } from '../src/hands.js';
 import { MIC_NOISE_PA } from '../src/studio.js';
+import { initMicEngine, createMicFromEngine } from '../../microphones/wasm.js';
 import { performNotes, notesEnd } from '../perform.js';
 import { LEAD_IN } from '../../../../core/timing.js';
 import { SONGS } from '/lab/songs.js'; // written by the server: every guitar track of every song in songs/
@@ -30,6 +31,9 @@ class GuitarProcessor extends AudioWorkletProcessor {
     this.g = new Guitar(sampleRate, p.body, p.wasm, { mics: p.mics });
     this.H = new Hands(this.g, { live: true });
     this.nMic = p.mics.length;
+    this.micEngine = p.micsWasm ? initMicEngine(p.micsWasm) : null;
+    this.micProcs = new Array(this.nMic).fill(null);
+    if (p.micSpecs) this.setMicModels(p.micSpecs);
     this.buf = [];
     for (let i = 0; i < this.nMic + 2; i++) this.buf.push(new Float32Array(128));
     this.blocks = 0;
@@ -51,6 +55,25 @@ class GuitarProcessor extends AudioWorkletProcessor {
         });
       }
     };
+  }
+
+  setMicModels(specs) {
+    if (!this.micEngine) return;
+    for (let i = 0; i < this.nMic; i++) {
+      const sp = specs[i];
+      if (!sp || !sp.model || sp.model === 'ideal') {
+        this.micProcs[i] = null;
+      } else {
+        this.micProcs[i] = createMicFromEngine(this.micEngine, sp.model, {
+          rate: sampleRate,
+          pattern: sp.pattern ?? sp.a,
+          incidence: sp.incidence ?? 1.0,
+          seed: 99 + i,
+          noise: true,
+          slot: i,
+        });
+      }
+    }
   }
 
   /** Play a list of notes ({ b, s, f, r, ... }, beats): the same code a render uses, starting `lead` seconds from now. */
@@ -117,6 +140,10 @@ class GuitarProcessor extends AudioWorkletProcessor {
         break;
       case 'mics':
         g.setMics(m.mics);
+        if (m.micSpecs) this.setMicModels(m.micSpecs);
+        break;
+      case 'micModels':
+        this.setMicModels(m.specs || []);
         break;
       case 'song': {
         // one guitar track of a song from songs/, played as a render plays it
@@ -171,10 +198,15 @@ class GuitarProcessor extends AudioWorkletProcessor {
       const o = out[c],
         b = this.buf[c];
       if (c < this.nMic) {
-        // microphone self-noise
-        for (let i = 0; i < n; i++) {
-          this.seed = (this.seed * 1664525 + 1013904223) >>> 0;
-          o[i] = b[i] + (this.seed / 4294967296 - 0.5) * 3.46 * MIC_NOISE_PA;
+        const proc = this.micProcs[c];
+        if (proc) {
+          proc.processInto(b, null, o, n);
+        } else {
+          // ideal reference microphone self-noise
+          for (let i = 0; i < n; i++) {
+            this.seed = (this.seed * 1664525 + 1013904223) >>> 0;
+            o[i] = b[i] + (this.seed / 4294967296 - 0.5) * 3.46 * MIC_NOISE_PA;
+          }
         }
       } else o.set(n === 128 ? b : b.subarray(0, n));
     }

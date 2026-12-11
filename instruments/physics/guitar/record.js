@@ -7,7 +7,24 @@ import fs from 'node:fs';
 import crypto from 'node:crypto';
 import { Guitar, STRINGS } from './src/engine.js';
 import { Hands } from './src/hands.js';
-import { defaultMics, micsForEngine, roomIR, convolve, mixdown, MIC_NOISE_PA } from './src/studio.js';
+import {
+  defaultMics,
+  micsForEngine,
+  roomIR,
+  convolve,
+  mixdown,
+  MIC_NOISE_PA,
+  SOURCE_LOCAL,
+  toWorld,
+  aimMic,
+} from './src/studio.js';
+import {
+  createMic,
+  resolveModel,
+  micDefaultAlpha,
+  patternAlpha,
+  loadMicEngine,
+} from '../microphones/index.js';
 import { spectrum, peakIn, cents } from './src/util.js';
 import { performNotes, notesEnd } from './perform.js';
 import { LEAD_IN } from '../../../core/timing.js';
@@ -40,6 +57,8 @@ function engineHash() {
     ];
     for (const f of [...files, 'kernel/kernel.wasm', 'data/body.json'])
       h.update(fs.readFileSync(here('./' + f)));
+    h.update(fs.readFileSync(here('../microphones/mics.wasm')));
+    h.update(fs.readFileSync(here('../microphones/index.js')));
     codeHash = h.digest('hex');
   }
   return codeHash;
@@ -59,6 +78,55 @@ function engineHash() {
 export function prepareGuitar(track, { rate = 48000 } = {}) {
   const { body, wasm } = loadAssets();
   const mics = defaultMics();
+  // Optional physical studio microphone models:
+  //   track.mic  = 'u47' | 'u87' | 'km184' | 'c414' | 'coles4038' | 'r121' | 'sm57'
+  //   track.mics = ['u47', 'km184', 'coles4038', 'coles4038'] or [{ model, pattern, gain, pan, pos, aimAt, on }, ...]
+  if (track.mic) {
+    const info = resolveModel(track.mic);
+    for (const m of mics) {
+      m.model = info.id === 0 ? undefined : track.mic;
+      if (info.fixedPattern) {
+        m.pattern = info.defaultPattern;
+        m.a = micDefaultAlpha(info.id);
+      }
+    }
+  }
+  if (Array.isArray(track.mics)) {
+    track.mics.forEach((spec, i) => {
+      if (!spec || i >= mics.length) return;
+      const m = mics[i];
+      if (typeof spec === 'string') {
+        const info = resolveModel(spec);
+        m.model = info.id === 0 ? undefined : spec;
+        if (info.fixedPattern) {
+          m.pattern = info.defaultPattern;
+          m.a = micDefaultAlpha(info.id);
+        }
+      } else {
+        if (spec.model !== undefined) {
+          const info = resolveModel(spec.model);
+          m.model = info.id === 0 ? undefined : spec.model;
+          if (info.fixedPattern) {
+            m.pattern = info.defaultPattern;
+            m.a = micDefaultAlpha(info.id);
+          }
+        }
+        if (spec.pattern !== undefined) {
+          const info = m.model ? resolveModel(m.model) : null;
+          if (!info || !info.fixedPattern) {
+            m.pattern = spec.pattern;
+            m.a = patternAlpha(spec.pattern);
+          }
+        }
+        if (spec.gain !== undefined) m.gain = spec.gain;
+        if (spec.pan !== undefined) m.pan = spec.pan;
+        if (spec.on !== undefined) m.on = spec.on;
+        if (spec.pos) m.pos = spec.pos;
+        if (spec.aimAt) m.aimAt = spec.aimAt;
+        if (spec.pos || spec.aimAt) aimMic(m);
+      }
+    });
+  }
   if (track.pan !== undefined) {
     for (const m of mics) m.pan = Math.max(-1, Math.min(1, m.pan * 0.45 + track.pan));
   }
@@ -85,6 +153,14 @@ export function prepareGuitar(track, { rate = 48000 } = {}) {
     else ({ end, log = null, seconds = seconds } = played);
   }
   seconds ??= end + (track.tail ?? 5);
+  const micConfig = mics.map((m) => ({
+    model: m.model || null,
+    pattern: m.pattern ?? null,
+    a: m.a,
+    gain: m.gain,
+    pan: m.pan,
+    on: m.on,
+  }));
   const inputs = {
     engine: engineHash(),
     rate,
@@ -92,6 +168,7 @@ export function prepareGuitar(track, { rate = 48000 } = {}) {
     strings,
     lookAhead,
     micPans: mics.map((m) => m.pan),
+    ...(mics.some((m) => m.model) ? { mics: micConfig } : {}),
     requests: hands.req,
   };
   const inputsJson = JSON.stringify(inputs); // taken now: planning empties the request list
@@ -154,11 +231,31 @@ function record({ g, hands, mics, log, seconds, rate }) {
   }
   const computeSeconds = (performance.now() - started) / 1000;
 
-  // The room, and each microphone's own noise.
+  // The room, physical microphone transducer + electronics (when opted in), and self-noise.
   const roomFeed = channels[mics.length];
+  const srcWorld = toWorld(SOURCE_LOCAL);
   const micTracks = mics.map((mic, i) => {
+    if (mic.model && mic.model !== 'ideal') loadMicEngine();
     const wet = convolve(roomFeed, roomIR(mic, rate));
     const x = channels[i];
+    if (mic.model && mic.model !== 'ideal') {
+      // Direct-field incidence cosine from guitar acoustic centre to this microphone
+      const dx = srcWorld[0] - mic.pos[0],
+        dy = srcWorld[1] - mic.pos[1],
+        dz = srcWorld[2] - mic.pos[2];
+      const R = Math.max(0.03, Math.hypot(dx, dy, dz));
+      const cosPsi = (dx * mic.axis[0] + dy * mic.axis[1] + dz * mic.axis[2]) / R;
+      const proc = createMic(mic.model, {
+        rate,
+        pattern: mic.pattern ?? mic.a,
+        seed: 99 + i,
+        incidence: cosPsi,
+        distance: 0, // near-field proximity already computed per-patch in guitar kernel
+        noise: true,
+        slot: i,
+      });
+      return proc.process(x, wet);
+    }
     let seed = 99 + i;
     for (let k = 0; k < n; k++) {
       seed = (seed * 1664525 + 1013904223) >>> 0;

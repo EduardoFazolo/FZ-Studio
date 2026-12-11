@@ -32,8 +32,11 @@ const HELP = `fz: let your agent make music
       The guitar lab: a local 3D page where the physics guitar is played live, by mouse or touch, or
       by any guitar track from songs/. You see the strings, the top and the hands move, and can move the
       microphones. Needs "npm install" once (three.js, for the drawing). Ctrl+C stops it.
-  fz validate
-      Check the physics guitar against published measurements (takes about two minutes).
+  fz validate [mics]
+      Check the physics guitar (or "fz validate mics" for the physics microphones) against published
+      measurements.
+  fz mics
+      List the physical studio microphone models (computed in Rust/WASM from capsule & circuit physics).
   fz samples
       List the sounds of the sampled instrument, the library and licence of each, and which are on
       this machine.
@@ -169,8 +172,21 @@ async function main() {
     return runContinue(args._, args);
   }
   if (command === 'validate') {
+    if (args._[0] === 'mics') {
+      await import('../instruments/physics/microphones/tools/validate.mjs');
+      return null;
+    }
     await import('../instruments/physics/guitar/tools/validate.mjs'); // prints its report and sets the exit code
     return null;
+  }
+  if (command === 'mics') {
+    const { MIC_MODELS } = await import('../instruments/physics/microphones/index.js');
+    for (const [key, m] of Object.entries(MIC_MODELS)) {
+      console.log(
+        `  ${key.padEnd(11)} ${m.name.padEnd(25)} ${m.kind.padEnd(22)} ${String(m.selfNoiseDba).padStart(4)} dB-A  ${m.summary}`,
+      );
+    }
+    return 0;
   }
   if (command === 'samples') {
     const { listSounds, fetchSounds } = await import('../instruments/sampled/fetch.js');

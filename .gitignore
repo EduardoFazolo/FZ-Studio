@@ -8,3 +8,5 @@ out/
 *.mp3
 *.flac
 .DS_Store
+# Rust build artifacts (compiled mics.wasm is copied beside index.js)
+instruments/physics/microphones/rust/target/

@@ -1,0 +1,14 @@
+[package]
+name = "fz-microphones"
+version = "0.1.0"
+edition = "2021"
+description = "First-principles electro-mechano-acoustic studio microphone physics engine for FZ-Studio"
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[profile.release]
+opt-level = 3
+lto = true
+codegen-units = 1
+panic = "abort"
